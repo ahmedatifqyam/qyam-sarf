@@ -1,9 +1,9 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.58.0', APP_VERSION_DATE = '2026-11-27';
+const APP_VERSION = '1.63.0', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
-const APP_WORK = {hours:440, base:440, extra:0, at:'2026-12-01T23:09:24+03:00', since:'2026-09-05'};
+const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
 const OWNER_PHONE = '98937472';
 function isOwnerUser(u){ return !!u && u.role==='admin' && String(u.phone||'').replace(/\D/g,'').endsWith(OWNER_PHONE); }
@@ -551,7 +551,8 @@ function dbUserToState(u){
     isGeneral:!!u.is_general, noRequestApprover:!!u.no_request_approver, noNextApprover:!!u.no_next_approver, directToTransfer:!!u.direct_to_transfer,
     approvalDeadlineDays:(u.approval_deadline_days===undefined||u.approval_deadline_days===null ? null : Number(u.approval_deadline_days)), escalateMode:u.escalate_mode||'', escalateUserId:u.escalate_user_id||null,
     orgDeptId:u.org_dept_id||null,
-    paperApproval:!!u.paper_approval, paperProxyIds:Array.isArray(u.paper_proxy_ids) ? u.paper_proxy_ids : []
+    paperApproval:!!u.paper_approval, paperProxyIds:Array.isArray(u.paper_proxy_ids) ? u.paper_proxy_ids : [],
+    theme:u.theme||null   // ثيم الواجهة الخاص بالحساب (يتبعه أينما دخل)؛ فارغ = يتبع افتراضي الجهاز
   };
 }
 function dbCenterToState(c){
@@ -612,7 +613,7 @@ function mapRequestRow(r){
     createdAtRaw:r.created_at, isRecurring: !!r.is_recurring,
     numberPrefix:r.number_prefix||null, numberSuffix:r.number_suffix||null, reviewUntil:r.review_until||null,
     verifyCode: r.verify_code||'', isCancelled: !!r.is_cancelled, cancelledAt: r.cancelled_at, cancelledById: r.cancelled_by_id, cancelReason: r.cancel_reason,
-    bankTransferRef: r.bank_transfer_ref||'', bankTransferAt: r.bank_transfer_at, fastTracked: !!r.fast_tracked, limitExceeded: !!r.limit_exceeded,
+    bankTransferRef: r.bank_transfer_ref||'', bankTransferAt: r.bank_transfer_at, fastTracked: !!r.fast_tracked, limitExceeded: !!r.limit_exceeded, dupWarning: r.dup_warning||'',
     budgetItemId: r.budget_item_id||null,
     archiveOnly: !!r.archive_only,   // طلب أرشيفي قبل الرصيد الافتتاحي للمركز: لا يُخصم من رصيده ولا يظهر في كشفه
     requestType: r.request_type||'normal',
@@ -644,7 +645,7 @@ const USER_COLS = 'id,phone,name,role,center_id,signature_data,stamp_data,email,
   + 'signature_mode,signature_color,signature_width,company_id,'
   + 'stamp_data_2,manager_id,notif_seen_at,job_title,level_id,request_approver_id,'
   + 'next_approver_id,exec_substitute_id,is_general,no_request_approver,no_next_approver,direct_to_transfer,'
-  + 'approval_deadline_days,escalate_mode,escalate_user_id,auth_id,is_suspended,suspended_at,suspended_note,skip_review,paper_approval,paper_proxy_ids,org_dept_id';
+  + 'approval_deadline_days,escalate_mode,escalate_user_id,auth_id,is_suspended,suspended_at,suspended_note,skip_review,paper_approval,paper_proxy_ids,org_dept_id,theme';
 
 async function reloadUsers(){
   const {data, error} = await db.from('users').select(USER_COLS);
@@ -2000,7 +2001,7 @@ async function renderVerifyPage(reqId){
         // عمود الحسابات بـ direction:rtl: أول عنصر في المصفوفة يظهر أقصى اليمين.
         // فالترتيب البصري من اليمين: المبلغ ← − الخصم ← + الإضافي
         let calcParts = [];
-        calcParts.push(`<span style="font-variant-numeric:tabular-nums;color:var(--ink);">${fmtAmt(amount)}</span>`);
+        calcParts.push(`<span style="font-variant-numeric:tabular-nums;color:var(--ink-text);">${fmtAmt(amount)}</span>`);
         if(ded>0)   calcParts.push(`<span style="color:var(--red);">−&nbsp;${fmtAmt(ded)}</span>`);
         if(extra>0) calcParts.push(`<span style="color:var(--green);">+&nbsp;${fmtAmt(extra)}</span>`);
         const calcDisplay = (ded>0||extra>0) ? calcParts.join(' ') : '';
@@ -2183,6 +2184,7 @@ async function restoreSession(){
     }catch(e){}
 
     state.user = {id:user.id, role:user.role, name:user.name};
+    applyUserTheme(user);
     setupCompanyAccess(user);
     state.view = user.role==='admin' ? 'admin' : 'dashboard';
   }catch(e){ console.error('restoreSession error', e); }
@@ -3515,6 +3517,130 @@ function runSearchSection(i){
 }
 
 function toggleImpMin(v){ try{ localStorage.setItem('qayam_imp_min', v?'1':'0'); }catch(e){} renderTopbar(); }
+
+// الثيمات: تُطبَّق أول مرة من theme-init.js (قبل الرسم)؛ هذه الدوال تتحكم فيها بعد ذلك
+const THEME_LIST = [
+  {key:'light', name:'نهاري', icon:'sun'},
+  {key:'dark', name:'ليلي', icon:'moon'},
+  {key:'gold', name:'ذهبي', dot:'#6B4A1E'},
+  {key:'teal', name:'تركواز', dot:'#00656B'},
+  {key:'royal', name:'أزرق ملكي', dot:'#1E3A5F'},
+  {key:'emerald', name:'أخضر زمردي', dot:'#1F5C3F'},
+  {key:'maroon', name:'عنابي', dot:'#6B1F2A'},
+  {key:'slate', name:'رمادي أنيق', dot:'#3A4652'},
+  {key:'rose', name:'وردي', dot:'#8E3B5C'},
+  {key:'lavender', name:'بنفسجي', dot:'#4A3B6B'},
+  {key:'mauve', name:'موف', dot:'#6B4060'},
+];
+function themeKey(){
+  const t = document.documentElement.getAttribute('data-theme');
+  return THEME_LIST.some(x=>x.key===t) ? t : 'light';
+}
+// يُطبَّق على <html> فوراً (محلياً وبصرياً) ثم يُحفَظ: في localStorage (عرض سريع فور فتح الصفحة
+// قبل اكتمال تحميل الحساب)، وفي عمود المستخدم بقاعدة البيانات (يتبع الحساب لا الجهاز، تحديث
+// على نفس السطر دائماً لا إضافة سطر جديد). أثناء «التصفح كمستخدم آخر» يُحفَظ لذلك المستخدم
+// تحديداً لأن state.user.id يشير إليه حينها — وهذا هو المتوقَّع: يظهر للأدمن وللمستخدم نفسه
+// لاحقاً ثيم ذلك الحساب تحديداً.
+function setTheme(key){
+  if(!THEME_LIST.some(x=>x.key===key)) return;
+  document.documentElement.setAttribute('data-theme', key);
+  try{ localStorage.setItem('qayam_theme', key); }catch(e){}
+  toggleThemePanel(false);
+  toggleMoreMenu(false);
+  renderTopbar();
+  if(state.user && state.user.id){
+    const uid = state.user.id;
+    db.from('users').update({theme:key}).eq('id', uid).then(res=>{
+      if(res && res.error){ console.error('حفظ الثيم', res.error); return; }
+      const rec = state.users.find(u=>u.id===uid); if(rec) rec.theme = key;
+    });
+  }
+}
+// يُطبَّق بعد تسجيل الدخول/استعادة الجلسة: لو الحساب له ثيم محفوظ، يتجاوز افتراضي الجهاز.
+// لو لم يختر هذا الحساب ثيماً بعد (null)، يبقى الثيم الحالي (من localStorage أو النظام) كما هو.
+function applyUserTheme(user){
+  const t = user && user.theme;
+  if(t && THEME_LIST.some(x=>x.key===t) && document.documentElement.getAttribute('data-theme')!==t){
+    document.documentElement.setAttribute('data-theme', t);
+    try{ localStorage.setItem('qayam_theme', t); }catch(e){}
+  }
+}
+function toggleThemePanel(force){
+  const panel = document.getElementById('tbThemePanel'); if(!panel) return;
+  const open = force===undefined ? !panel.classList.contains('open') : !!force;
+  panel.classList.toggle('open', open);
+  const btn = document.getElementById('themeBtn'); if(btn) btn.classList.toggle('on', open);
+  if(open && btn){
+    const r = btn.getBoundingClientRect();
+    panel.style.top = (r.bottom + 6) + 'px';
+    const margin = 10;
+    const panelW = panel.offsetWidth || 170;
+    let leftPos = r.right - panelW;
+    leftPos = Math.max(margin, Math.min(leftPos, window.innerWidth - panelW - margin));
+    panel.style.left = leftPos + 'px';
+  }
+}
+document.addEventListener('mousedown', function(e){
+  const p = document.getElementById('tbThemePanel');
+  if(p && p.classList.contains('open') && !e.target.closest('#tbThemePanel') && !e.target.closest('#themeBtn')) toggleThemePanel(false);
+});
+document.addEventListener('keydown', function(e){
+  const p = document.getElementById('tbThemePanel');
+  if(e.key==='Escape' && p && p.classList.contains('open')) toggleThemePanel(false);
+});
+try{
+  if(window.matchMedia){
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e){
+      let explicit = null; try{ explicit = localStorage.getItem('qayam_theme'); }catch(err){}
+      if(explicit && THEME_LIST.some(x=>x.key===explicit)) return;   // المستخدم اختار ثيماً يدوياً: لا نغيّر تلقائياً فوقه
+      document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+      renderTopbar();
+    });
+  }
+}catch(e){}
+// قائمة «أدوات أخرى» بالشريط العلوي (على الهاتف فقط؛ في سطح المكتب تبقى الأزرار كما هي صفاً واحداً)
+function toggleMoreMenu(force){
+  const panel = document.getElementById('tbMorePanel'); if(!panel) return;
+  const open = force===undefined ? !panel.classList.contains('open') : !!force;
+  panel.classList.remove('tb-attn');
+  panel.classList.toggle('open', open);
+  const btn = document.getElementById('tbMoreBtn'); if(btn) btn.classList.toggle('on', open);
+  if(open && btn){   // تثبيت القائمة فعلياً تحت زر ⋯ أينما وقع (الثابت موضعه بالنسبة للشاشة لا للشريط، لأن الشريط overflow:hidden)
+    const r = btn.getBoundingClientRect();
+    panel.style.right = 'auto';
+    panel.style.top = (r.bottom + 6) + 'px';
+    const margin = 10; // لا تلتصق القائمة بحافة الشاشة من أي جهة
+    const panelW = panel.offsetWidth || 170;
+    let leftPos = r.right - panelW; // محاذاة حافة القائمة اليمنى مع حافة الزر
+    leftPos = Math.max(margin, Math.min(leftPos, window.innerWidth - panelW - margin));
+    panel.style.left = leftPos + 'px';
+  }
+}
+document.addEventListener('mousedown', function(e){
+  const p = document.getElementById('tbMorePanel');
+  if(p && p.classList.contains('open') && !e.target.closest('#tbMorePanel') && !e.target.closest('#tbMoreBtn')) toggleMoreMenu(false);
+});
+document.addEventListener('keydown', function(e){
+  const p = document.getElementById('tbMorePanel');
+  if(e.key==='Escape' && p && p.classList.contains('open')) toggleMoreMenu(false);
+});
+// أول مرة فعلياً يفتح فيها المستخدم النظام على الهاتف: تُفتح القائمة تلقائياً لحظات ليعرف أن الأزرار موجودة هناك،
+// ثم تُغلق من تلقاء نفسها بحركة (اهتزاز خفيف) تلفت الانتباه إلى مكانها، ولا يتكرر هذا بعدها أبداً
+function maybeIntroduceMoreMenu(){
+  if(window.innerWidth > 640) return;   // الزر الجامع خاص بالهاتف فقط
+  let seen = null; try{ seen = localStorage.getItem('qayam_moreMenuSeen'); }catch(e){}
+  if(seen) return;
+  const panel = document.getElementById('tbMorePanel'), btn = document.getElementById('tbMoreBtn');
+  if(!panel || !btn) return;
+  try{ localStorage.setItem('qayam_moreMenuSeen', '1'); }catch(e){}
+  setTimeout(()=>{
+    toggleMoreMenu(true);
+    setTimeout(()=>{
+      panel.classList.add('tb-attn');
+      setTimeout(()=>{ toggleMoreMenu(false); }, 600);   // تهتز قليلاً قبل أن تُغلق فعلاً
+    }, 60000);   // دقيقة كاملة، بما أنها تظهر مرة واحدة فقط طوال عمر الاستخدام
+  }, 600);   // تأخير بسيط حتى تستقر الصفحة أولاً بعد الدخول
+}
 // أيقونة الطباعة بالشريط العلوي: في الطلب تفتح معاينته وتطبع، وفي غيره تطبع الصفحة الحالية
 async function topPrint(){
   if(state.view==='detail' && state.activeReqId){ await openPrintPreview(state.activeReqId); setTimeout(()=>window.print(), 500); return; }
@@ -3557,12 +3683,12 @@ function renderTopbar(){
   const bn = computeNotifications();
   const bellBtn = `<button type="button" class="bell-btn" data-on-click="toggleBell" data-on-click-args="${qa([QA.e])}" title="الإشعارات" aria-label="الإشعارات"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="bell-badge${bn.badge?' on':''}" id="bellBadge">${bn.badge>99?'99+':bn.badge}</span></button>`;
   const companySwitcher = (state.myCompanyIds && state.myCompanyIds.length>1)
-    ? `<select class="tb-company" data-on-change="switchCompany" data-on-change-args="${qa([QA.v])}" style="border-radius:6px;padding:8px 10px;font-size:var(--fs-label);border:1px solid #2E4356;background:#2E4356;color:#fff;">
+    ? `<select class="tb-company" data-on-change="switchCompany" data-on-change-args="${qa([QA.v])}" style="border-radius:6px;padding:8px 10px;font-size:var(--fs-label);border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.14);color:#fff;">
         ${state.myCompanyIds.map(id=>{ const c = state.companies.find(x=>x.id===id); const n = id===state.currentCompanyId ? 0 : getMyPendingRequests(id).length; return `<option value="${escH(id)}" ${id===state.currentCompanyId?'selected':''}>${escH(c?c.nameAr:id)}${n ? ' ('+n+' بانتظارك)' : ''}</option>`; }).join('')}
       </select>`
     : '';
   const impersonateSwitcher = (state.user.role==='admin' && !state.impersonatingFromAdmin)
-    ? `<select class="tb-impersonate" data-on-change="#38" style="border-radius:6px;padding:8px 10px;font-size:var(--fs-label);border:1px solid #2E4356;background:#2E4356;color:#fff;max-width:180px;">
+    ? `<select class="tb-impersonate" data-on-change="#38" style="border-radius:6px;padding:8px 10px;font-size:var(--fs-label);border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.14);color:#fff;max-width:180px;">
         <option value="">👁 عرض كمستخدم...</option>
         ${impersonateOptionsHtml()}
       </select>`
@@ -3591,9 +3717,22 @@ function renderTopbar(){
       ${companySwitcher}
       ${impersonateSwitcher}
       ${bellBtn}
-      <button type="button" class="tb-icon" id="printBtn" data-on-click="topPrint" title="${state.view==='detail'||state.view==='printPreview' ? 'طباعة الطلب / حفظ PDF' : state.view==='orgTree' ? 'طباعة الشجرة كاملة' : 'طباعة هذه الصفحة'}" aria-label="طباعة"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg></button>
-      <button type="button" class="tb-icon" id="searchBtn" data-on-click="toggleSearch" title="بحث عن صفحة أو طلب (F أو Ctrl+F)" aria-label="بحث"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
-      <button type="button" class="tb-icon" data-on-click="refreshNow" data-on-click-args="${qa([true])}" title="تحديث بيانات الطلبات" aria-label="تحديث"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+      <button type="button" class="tb-icon tb-more-btn" id="tbMoreBtn" data-on-click="toggleMoreMenu" title="أدوات أخرى" aria-label="أدوات أخرى"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+      <div class="tb-more-panel" id="tbMorePanel">
+        <button type="button" class="tb-icon" id="themeBtn" data-on-click="toggleThemePanel" title="اختيار الثيم" aria-label="اختيار الثيم"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.3" r="1.1" fill="currentColor" stroke="none"/><circle cx="6.3" cy="12.5" r="1.1" fill="currentColor" stroke="none"/><path d="M12 22C6.5 22 2 17.5 2 12S6.5 2 12 2c1.4 0 2.5 1.1 2.5 2.5 0 .7-.3 1.3-.7 1.8-.4.5-.7 1-.7 1.7 0 1.4 1.1 2.5 2.5 2.5H18c2.2 0 4 1.8 4 4 0 4.1-4.5 7.5-10 7.5Z"/></svg><span class="tb-more-label">${escH((THEME_LIST.find(x=>x.key===themeKey())||{}).name||'نهاري')}</span></button>
+        <div class="tb-theme-panel" id="tbThemePanel">
+          ${THEME_LIST.map(t=>`
+            <button type="button" class="tb-theme-row${t.key===themeKey()?' active':''}" data-on-click="setTheme" data-on-click-args="${qa([t.key])}">
+              ${t.dot ? `<span class="tb-theme-dot" style="background:${t.dot}"></span>` : `<svg class="tb-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t.icon==='moon' ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>' : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'}</svg>`}
+              <span>${escH(t.name)}</span>
+              ${t.key===themeKey() ? '<span class="tb-theme-check">✓</span>' : ''}
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" class="tb-icon" id="printBtn" data-on-click="topPrint" title="${state.view==='detail'||state.view==='printPreview' ? 'طباعة الطلب / حفظ PDF' : state.view==='orgTree' ? 'طباعة الشجرة كاملة' : 'طباعة هذه الصفحة'}" aria-label="طباعة"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg><span class="tb-more-label">طباعة</span></button>
+        <button type="button" class="tb-icon" id="searchBtn" data-on-click="toggleSearch" title="بحث عن صفحة أو طلب (F أو Ctrl+F)" aria-label="بحث"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tb-more-label">بحث</span></button>
+        <button type="button" class="tb-icon" data-on-click="refreshNow" data-on-click-args="${qa([true])}" title="تحديث بيانات الطلبات" aria-label="تحديث"><svg class="tb-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="tb-more-label">تحديث</span></button>
+      </div>
     </div>
     <div class="search-float" id="searchFloat">
       <div class="search-box">
@@ -3626,6 +3765,7 @@ function impersonateUser(userId){
   assistantReset(); state.dashOwner='all';
   state.impersonatingFromAdmin = state.user.id; state._impSeenAt = 0;
   state.user = {id: target.id, role: target.role, name: target.name};
+  applyUserTheme(target);
   setupCompanyAccess(target);
   state.cx.balances = []; state.cx.centerId = null; state.cx.itemId = ''; loadCxLight();
   state.view = 'dashboard';
@@ -3638,6 +3778,7 @@ function returnToAdmin(){
   if(!admin) return;
   assistantReset(); state.dashOwner='all';
   state.user = {id: admin.id, role: admin.role, name: admin.name};
+  applyUserTheme(admin);
   setupCompanyAccess(admin);
   state.cx.balances = []; state.cx.centerId = null; state.cx.itemId = ''; loadCxLight();
   state.impersonatingFromAdmin = null;
@@ -3841,6 +3982,7 @@ async function finishLogin(authUid){
     return;
   }
   state.user = {id:user.id, role:user.role, name:user.name};
+  applyUserTheme(user);
   setupCompanyAccess(user);
   loadLoginAliases();
   const remember = document.getElementById('rememberMeCheck')?.checked;
@@ -4490,6 +4632,45 @@ function nrDupMark(){
   return any;
 }
 document.addEventListener('input', ev=>{ const t = ev.target; if(t && t.matches && t.matches('.beneficiary-block .b-name, .beneficiary-block .b-iban')) nrDupMark(); });
+
+// كشف التكرار بين طلبات مختلفة: نفس المستفيد (بالآيبان أو الرقم المدني أو الاسم) ونفس المبلغ
+// لطلب آخر غير ملغى ولا مرفوض خلال آخر 7 أيام. تحذير فقط، لا يمنع الإرسال.
+const DUP_CHECK_WINDOW_DAYS = 7;
+function findCrossRequestDuplicates(beneficiaries, companyId, excludeReqId){
+  const norm = v => String(v||'').replace(/\s+/g,' ').trim().toLowerCase();
+  const now = Date.now();
+  const windowMs = DUP_CHECK_WINDOW_DAYS*24*60*60*1000;
+  const hits = [];
+  (beneficiaries||[]).forEach(b=>{
+    const bn = norm(b.name), bi = norm(b.iban).replace(/ /g,''), bc = norm(b.civilId);
+    const bAmtKey = Math.round(Number(b.amount||0)*1000);
+    if(!bn && !bi && !bc) return;
+    (state.requests||[]).forEach(r=>{
+      if(excludeReqId && r.id===excludeReqId) return;
+      if(r.companyId!==companyId) return;
+      if(r.isCancelled || r.status==='rejected') return;
+      const created = r.createdAtRaw ? new Date(r.createdAtRaw).getTime() : null;
+      if(created==null || (now-created)>windowMs) return;
+      (r.beneficiaries||[]).forEach(rb=>{
+        const sameIdentity = (bi && bi.length>8 && norm(rb.iban).replace(/ /g,'')===bi)
+          || (bc && bc.length>3 && norm(rb.civilId)===bc)
+          || (bn && norm(rb.name)===bn);
+        if(!sameIdentity) return;
+        if(Math.round(Number(rb.amount||0)*1000)!==bAmtKey) return;
+        hits.push({beneName:b.name, requestId:r.id, requestNumber:r.number, requestDate:r.dateGreg, amount:Number(b.amount||0)});
+      });
+    });
+  });
+  return hits;
+}
+function dupWarningConfirm(beneficiaries, companyId, excludeReqId){
+  const hits = findCrossRequestDuplicates(beneficiaries, companyId, excludeReqId);
+  if(!hits.length) return {proceed:true, text:''};
+  const lines = hits.map(h=>`- ${h.beneName}: ${h.amount.toFixed(3)} د.ك — في الطلب ${h.requestNumber || '(قيد المراجعة بلا رقم بعد)'} بتاريخ ${h.requestDate ? fmtDateDMY(h.requestDate) : ''}`).join('\n');
+  const proceed = confirm(`⚠️ احتمال تكرار\n\nوُجد مستفيد ومبلغ مطابقان لطلب آخر خلال آخر ${DUP_CHECK_WINDOW_DAYS} أيام:\n${lines}\n\nتأكد أن هذا ليس نفس الصرف بالخطأ مرتين. إن تابعت، سيُرسل الطلب ويظهر هذا التنبيه للمعتمدين أيضاً.\n\nهل تريد الاستمرار؟`);
+  const text = hits.map(h=>`${h.beneName} (${h.amount.toFixed(3)} د.ك) يطابق الطلب ${h.requestNumber || h.requestId}`).join(' | ');
+  return {proceed, text};
+}
 function onBeneficiaryNameChange(index, value){
   syncDraftFromDOM();
   const item = state.draft.beneficiaries[index];
@@ -4940,6 +5121,9 @@ async function createNewRequest(o){
     showToast('لا يوجد معتمِد لطلبك، فلا يمكن إرساله بلا اعتماد. حدّد مديراً في حسابك أو اطلب من مدير النظام تفعيل «الانتقال المباشر إلى التحويل».', 'error');
     return false;
   }
+  // كشف التكرار: نفس المستفيد والمبلغ في طلب آخر خلال 7 أيام — تحذير فقط
+  const dupCheck = dupWarningConfirm(beneficiaries, state.currentCompanyId, null);
+  if(!dupCheck.proceed) return false;
   // تحذير تجاوز الرصيد عند الإرسال
   if(budgetItemId){
     const submitBal = computeBudgetItemBalance(budgetItemId);
@@ -4996,6 +5180,7 @@ async function createNewRequest(o){
     isRecurring: !!o.isRecurring,
     fastTracked: isFastTracked,
     limitExceeded: checkLimitExceeded(creatorUser ? creatorUser.centerId : null, total, beneficiaries),
+    dupWarning: dupCheck.text || '',
     companyId: state.currentCompanyId,
     budgetItemId: budgetItemId,
     history: [{step:'created', actor: state.user.name, userId: state.user.id, action:'إنشاء الطلب', note: obUser ? 'نيابةً عن ' + obUser.name : '', time: fmtDate()}],
@@ -5005,6 +5190,7 @@ async function createNewRequest(o){
     id:req.id, number:req.number, reason:req.reason, detailed_reason:req.detailedReason||null, salutation_text:req.salutationText||null, reference_text:req.referenceText||null, total_amount:req.totalAmount, status:req.status,
     origin:req.origin, center_id:req.centerId, company_id:req.companyId, created_by:req.createdBy, created_by_id:req.createdById,
     date_greg:req.dateGreg, date_hijri:req.dateHijri, is_recurring:req.isRecurring, fast_tracked:req.fastTracked, limit_exceeded:req.limitExceeded,
+    dup_warning: req.dupWarning || null,
     budget_item_id: budgetItemId,
     number_prefix: req.numberPrefix, number_suffix: req.numberSuffix, review_until: req.reviewUntil,
     request_notes: requestNotes || null,
@@ -7484,6 +7670,7 @@ function render(){
   if(state.user) startReviewTicker();   // عدّاد نافذة المراجعة إن كان لي طلب لم يُرقَّم بعد
   renderBrand();
   renderTopbar();
+  if(state.user && !window._moreMenuChecked){ window._moreMenuChecked = true; maybeIntroduceMoreMenu(); }
   renderAppNav();
   renderDbBadge();
   const app = document.getElementById('app');
@@ -7976,6 +8163,8 @@ function floatsPlace(){
   document.querySelectorAll('#app .tip-body:not([hidden])').forEach(el=>{ if(el._tipBtn && el._tipBtn.isConnected) tipPlace(el, el._tipBtn); });
   document.querySelectorAll('#app .qs-wrap.open').forEach(qsPlace);
   const pb = document.getElementById('tbTipBox'), pt = document.getElementById('tbTip'); if(pb && !pb.hidden && pt) tipPlace(pb, pt);
+  const mp = document.getElementById('tbMorePanel'); if(mp && mp.classList.contains('open')) toggleMoreMenu(true);
+  const tp = document.getElementById('tbThemePanel'); if(tp && tp.classList.contains('open')) toggleThemePanel(true);
 }
 window.addEventListener('scroll', ()=>requestAnimationFrame(floatsPlace), true);
 window.addEventListener('resize', ()=>requestAnimationFrame(floatsPlace));
@@ -13036,9 +13225,9 @@ function highlightIssueText(text){
       const name = part.slice(1,-1);
       const u = state.users.find(x=>x.name===name);
       if(u){
-        return '"<span'+qon('click', qhs([["#24",[]]], qh('goEditUser', u.id)))+' style="color:var(--ink);font-weight:700;cursor:pointer;text-decoration:underline dotted;">'+escH(name)+'</span>"';
+        return '"<span'+qon('click', qhs([["#24",[]]], qh('goEditUser', u.id)))+' style="color:var(--ink-text);font-weight:700;cursor:pointer;text-decoration:underline dotted;">'+escH(name)+'</span>"';
       }
-      return '<b style="color:var(--ink);font-weight:700;">'+escH(part)+'</b>';
+      return '<b style="color:var(--ink-text);font-weight:700;">'+escH(part)+'</b>';
     }
     return escH(part);
   }).join('');
@@ -13246,7 +13435,7 @@ async function renderOrgTree(app){
     </div>`).join('') : `<div style="font-size:var(--fs-label);color:var(--green);">✓ لا توجد ملاحظات هيكلية</div>`;
   const issuesHtml = `
     <div style="display:flex;gap:0;border-bottom:2px solid var(--line);margin-bottom:12px;">
-      <button type="button" id="structureTabErrors" data-on-click="#94" class="active" style="background:none;border:none;padding:6px 14px;font-size:var(--fs-label);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;color:var(--ink);">
+      <button type="button" id="structureTabErrors" data-on-click="#94" class="active" style="background:none;border:none;padding:6px 14px;font-size:var(--fs-label);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;color:var(--ink-text);">
         ⛔ أخطاء${criticalIssues.length ? ` (${criticalIssues.reduce((s,x)=>s+x.issues.length,0)})` : ''}
       </button>
       <button type="button" id="structureTabWarns" data-on-click="#95" style="background:none;border:none;padding:6px 14px;font-size:var(--fs-label);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;color:var(--muted);">
@@ -15107,11 +15296,11 @@ function renderDashboard(app){
             return `
             <div class="req-card" data-on-click="openRequest" data-on-click-args="${qa([(''+(r.id))])}" style="${r.limitExceeded ? 'border:3px solid var(--red);' : ''}${reqStripStyle(r)}">
               <span data-label="رقم الطلب" class="req-field-value req-field-wrap" style="font-weight:700;">${r.number || `<span style="color:var(--amber);font-size:var(--fs-hint);">⏳ قيد المراجعة${reviewSecondsLeft(r)>0 ? ` <span data-countdown="${r.id}" dir="ltr" style="unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${fmtCountdown(reviewSecondsLeft(r))}</span>` : ''}</span>`}</span>
-              <span data-label="الموضوع" class="req-field-value req-field-wrap"${r.isCancelled ? ' style="text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;color:var(--muted);"' : ''}>${escH(r.reason)}${r.requestType==='custody' ? ' <span class="custody-tag">💼 عهدة</span>' : ''}${r.limitExceeded ? ' <span class="limit-tag">⚠ تجاوز السقف</span>' : ''}</span>
+              <span data-label="الموضوع" class="req-field-value req-field-wrap"${r.isCancelled ? ' style="text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;color:var(--muted);"' : ''}>${escH(r.reason)}${r.requestType==='custody' ? ' <span class="custody-tag">💼 عهدة</span>' : ''}${r.limitExceeded ? ' <span class="limit-tag">⚠ تجاوز السقف</span>' : ''}${r.dupWarning ? ` <span class="dup-tag" title="${escH(r.dupWarning)}">⚠ تكرار محتمل</span>` : ''}</span>
               <span data-label="تاريخ الطلب" class="req-field-value">${r.dateGreg ? `<div>${dmyStr(r.dateGreg)}</div><div style="font-size:var(--fs-xs);color:var(--muted);">${createdTimePart}</div>` : '—'}</span>
               <span data-label="تاريخ الصرف" class="req-field-value">${paidEntry ? `<div>${paidDatePart}</div><div style="font-size:var(--fs-xs);color:var(--muted);">${paidTimePart}</div>` : '—'}</span>
               <span data-label="المستفيدون" class="req-field-value" style="padding-right:22px;">${r.beneficiaries.length}</span>
-              <span data-label="المبلغ" class="req-field-value" style="font-weight:700;color:var(--ink);">${fmtKWDHtml(r.totalAmount)} د.ك</span>
+              <span data-label="المبلغ" class="req-field-value" style="font-weight:700;color:var(--ink-text);">${fmtKWDHtml(r.totalAmount)} د.ك</span>
               <span data-label="الحالة">
                 ${isUnderReview(r)
                   ? `<span class="badge" style="background:var(--amber-bg);color:var(--amber);" title="لم يُرسل نهائياً بعد — لا يراه المعتمدون">قيد المراجعة</span>`
@@ -15169,7 +15358,7 @@ function renderDashboard(app){
 
   const statCards = `
     <div class="stat-cards">
-      <div class="stat-card" style="cursor:pointer;${statusFilter==='all'?'border-color:var(--ink);':''}" data-on-click="#116"><span class="stat-num">${totalCount}</span><span class="stat-label">إجمالي الطلبات</span></div>
+      <div class="stat-card" style="cursor:pointer;${statusFilter==='all'?'border-color:var(--ink-text);':''}" data-on-click="#116"><span class="stat-num">${totalCount}</span><span class="stat-label">إجمالي الطلبات</span></div>
       <div class="stat-card" style="cursor:pointer;${statusFilter==='completed'?'border-color:var(--green);':''}" data-on-click="#119"><span class="stat-num" style="color:var(--green);">${paidCount}</span><span class="stat-label">معتمدة ومصروفة</span></div>
       <div class="stat-card" style="cursor:pointer;${statusFilter==='pending'?'border-color:var(--amber);':''}" data-on-click="#120"><span class="stat-num" style="color:var(--amber);">${pendingCount}</span><span class="stat-label">قيد الانتظار</span></div>
       <div class="stat-card" style="cursor:pointer;${statusFilter==='completed'?'border-color:var(--blue);':''}" data-on-click="#119"><span class="stat-num" style="color:var(--blue);font-size:var(--fs-h3);">${fmtKWDHtml(paidSum)} د.ك</span><span class="stat-label">إجمالي المصروف</span></div>
@@ -15232,7 +15421,7 @@ function renderOldCoPanel(){
         <span data-label="تاريخ الطلب" class="req-field-value">${r.dateGreg ? dmyStr(r.dateGreg) : '—'}</span>
         <span data-label="تاريخ الصرف" class="req-field-value">${pd||'—'}</span>
         <span data-label="المستفيدون" class="req-field-value" style="padding-right:22px;">${(r.beneficiaries||[]).length}</span>
-        <span data-label="المبلغ" class="req-field-value" style="font-weight:700;color:var(--ink);">${fmtKWDHtml(r.totalAmount)} د.ك</span>
+        <span data-label="المبلغ" class="req-field-value" style="font-weight:700;color:var(--ink-text);">${fmtKWDHtml(r.totalAmount)} د.ك</span>
         <span data-label="الحالة">${deferActive(r) ? deferBadge(r) : statusBadge(r.status, r.isCancelled, false, true)}${reqPaperBadge(r)}</span>
       </div>`; }).join('')}
   </div></div>` : '<div class="empty">لا توجد طلبات ضمن هذا الاختيار</div>';
@@ -15636,7 +15825,7 @@ function renderNewRequest(app){
         <span id="totalPreviewWords" style="flex:1;text-align:center;font-size:var(--fs-hint);font-weight:600;color:#D8DEE6;overflow:hidden;"></span>
         <b id="totalPreview" style="font-size:var(--fs-h1);flex-shrink:0;">0.000 د.ك</b>
       </div>
-      <div id="amountLimitWarning" class="nr-wide" style="display:none;background:var(--amber-bg);color:var(--ink);border:1px solid var(--amber);border-radius:6px;padding:10px 14px;font-size:var(--fs-hint);margin-top:10px;"></div>
+      <div id="amountLimitWarning" class="nr-wide" style="display:none;background:var(--amber-bg);color:var(--ink-text);border:1px solid var(--amber);border-radius:6px;padding:10px 14px;font-size:var(--fs-hint);margin-top:10px;"></div>
 
       <div class="nr-wide nr-route-notes">
       ${cxRouteFieldHtml(d)}
@@ -15655,7 +15844,7 @@ function renderNewRequest(app){
     <div class="sticky-submit-bar no-print">
       ${qyBackBtn()}
       <button type="button" class="btn btn-ghost btn-md" title="إضافة مستفيد" style="flex:0 0 auto;" data-on-click="addBeneficiaryRow">+ إضافة مستفيد</button>
-      <button id="amountLimitBadge" type="button" data-on-click="scrollToAmountWarning" title="اضغط لعرض تفاصيل التحذير" style="display:none;background:var(--amber-bg);color:var(--ink);border:2px solid var(--amber);border-radius:24px;padding:9px 18px;font-size:var(--fs-h3);font-weight:700;white-space:nowrap;align-items:center;gap:8px;cursor:pointer;">
+      <button id="amountLimitBadge" type="button" data-on-click="scrollToAmountWarning" title="اضغط لعرض تفاصيل التحذير" style="display:none;background:var(--amber-bg);color:var(--ink-text);border:2px solid var(--amber);border-radius:24px;padding:9px 18px;font-size:var(--fs-h3);font-weight:700;white-space:nowrap;align-items:center;gap:8px;cursor:pointer;">
         <span style="font-size:var(--fs-h1);line-height:1;">⚠️</span> تجاوز الحد
       </button>
       <button class="btn btn-primary submit-draft-trigger btn-md" ${canSend?'':`disabled title="${noSendTip}"`} data-on-click="submitDraft">${state.editingReqId ? 'حفظ التعديلات' : 'إرسال للاعتماد'}</button>
@@ -15732,7 +15921,7 @@ function renderAppRequestView(req){
       </td>
       <td style="${mainBorder}"><div class="amt-signed"><span class="amt-number" dir="ltr">${fmtKWDHtml(b.amount)}</span></div></td>
       <td class="cell-right" style="${mainBorder}">${escH(b.notes || '')}</td>
-      <td rowspan="${rowCount}" style="font-weight:700;color:var(--ink);"><div class="amt-signed"><span class="amt-number" dir="ltr" style="width:70px;">${fmtKWDHtml(net)}</span></div></td>
+      <td rowspan="${rowCount}" style="font-weight:700;color:var(--ink-text);"><div class="amt-signed"><span class="amt-number" dir="ltr" style="width:70px;">${fmtKWDHtml(net)}</span></div></td>
     </tr>${extraRows.join('')}`;
   }).join('');
 
@@ -17558,6 +17747,10 @@ function renderDetail(app){
     ${req.fastTracked ? `
       <div class="note-box no-print" style="background:var(--teal-bg);border-color:var(--teal);color:var(--teal);">
         <b>⚡ طلب بالحد الأدنى</b> — تخطّى بعض خطوات الاعتماد لأن مبلغه ضمن الحد الأدنى المحدد لمركزه.
+      </div>` : ''}
+    ${req.dupWarning ? `
+      <div class="note-box no-print" style="background:var(--amber-bg);border-color:var(--amber);color:var(--amber);">
+        <b>⚠ تكرار محتمل</b> — ${escH(req.dupWarning)}. تحقّق أنه ليس نفس الصرف بالخطأ مرتين قبل الاعتماد.
       </div>` : ''}
     ${renderBudgetFloat(req)}
     <div class="doc${req.isCancelled ? ' doc-cancelled' : ''}">
