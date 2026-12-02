@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.65.4', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.65.5', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17685,7 +17685,7 @@ function renderDetail(app){
   if(bankExpAllowed() && BANK_EXP_ALL_STATUSES.includes(req.status) && !req.isCancelled && !deferActive(req)){
     const inQ = !!(state.bankExp && state.bankExp.sel && state.bankExp.sel.has(req.id));
     actionsHtml += `<div class="actions-row no-print" data-bar-actions>
-      <button type="button" class="btn btn-ghost btn-md2" data-on-click="bankExpToggle" data-on-click-args="${qa([(''+req.id)])}" title="${inQ ? 'يزيل هذا الطلب من قائمة تصدير ملف البنك' : 'يضيف هذا الطلب لقائمة تصدير ملف البنك'}">${inQ ? '✕ إلغاء تصدير البنك' : '➕ أضف لتصدير البنك'}</button>
+      <button type="button" class="btn btn-ghost btn-md2" data-on-click="bankExpToggle" data-on-click-args="${qa([(''+req.id)])}" title="${inQ ? 'يزيل هذا الطلب من قائمة تصدير ملف البنك' : 'يضيف هذا الطلب لقائمة تصدير ملف البنك'}">${inQ ? `<span style="color:var(--red);">✕</span> إلغاء تصدير` : '➕ أضف لتصدير البنك'}</button>
     </div>`;
   }
 
