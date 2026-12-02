@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.63.1', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.64.0', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -4663,8 +4663,22 @@ function findCrossRequestDuplicates(beneficiaries, companyId, excludeReqId){
   });
   return hits;
 }
-function dupWarningConfirm(beneficiaries, companyId, excludeReqId){
-  const hits = findCrossRequestDuplicates(beneficiaries, companyId, excludeReqId);
+// بناء-٣١: فحص خادمي (SECURITY DEFINER) يرى كل طلبات الشركة بصرف النظر عمن
+// أنشأها، بخلاف الفحص المحلي findCrossRequestDuplicates المحدود بما يراه
+// متصفح المستخدم الحالي فقط (RLS). يُستعمل أولاً، والمحلي شبكة أمان ثانوية
+// فقط إن تعذّر الاتصال بالخادم.
+async function findCrossRequestDuplicatesServer(beneficiaries, companyId, excludeReqId){
+  try{
+    const payload = (beneficiaries||[]).filter(b=>(b.name||b.iban||b.civilId)).map(b=>({name:b.name||'', iban:b.iban||'', civilId:b.civilId||'', amount:Number(b.amount||0)}));
+    if(!payload.length) return [];
+    const {data, error} = await db.rpc('qy_find_duplicate_beneficiaries', {p_company_id: companyId, p_beneficiaries: payload, p_exclude_request_id: excludeReqId||null, p_window_days: DUP_CHECK_WINDOW_DAYS});
+    if(error){ console.error('فحص التكرار على الخادم', error); return null; }
+    return (data||[]).map(h=>({beneName:h.bene_name, requestId:h.request_id, requestNumber:h.request_number, requestDate:h.request_created_at, amount:Number(h.amount||0)}));
+  }catch(e){ console.error('فحص التكرار على الخادم', e); return null; }
+}
+async function dupWarningConfirm(beneficiaries, companyId, excludeReqId){
+  let hits = await findCrossRequestDuplicatesServer(beneficiaries, companyId, excludeReqId);
+  if(hits===null) hits = findCrossRequestDuplicates(beneficiaries, companyId, excludeReqId); // تعذّر فحص الخادم: شبكة أمان محلية محدودة
   if(!hits.length) return {proceed:true, text:''};
   const lines = hits.map(h=>`- ${h.beneName}: ${h.amount.toFixed(3)} د.ك — في الطلب ${h.requestNumber || '(قيد المراجعة بلا رقم بعد)'} بتاريخ ${h.requestDate ? fmtDateDMY(h.requestDate) : ''}`).join('\n');
   const proceed = confirm(`⚠️ احتمال تكرار\n\nوُجد مستفيد ومبلغ مطابقان لطلب آخر خلال آخر ${DUP_CHECK_WINDOW_DAYS} أيام:\n${lines}\n\nتأكد أن هذا ليس نفس الصرف بالخطأ مرتين. إن تابعت، سيُرسل الطلب ويظهر هذا التنبيه للمعتمدين أيضاً.\n\nهل تريد الاستمرار؟`);
@@ -5122,7 +5136,7 @@ async function createNewRequest(o){
     return false;
   }
   // كشف التكرار: نفس المستفيد والمبلغ في طلب آخر خلال 7 أيام — تحذير فقط
-  const dupCheck = dupWarningConfirm(beneficiaries, state.currentCompanyId, null);
+  const dupCheck = await dupWarningConfirm(beneficiaries, state.currentCompanyId, null);
   if(!dupCheck.proceed) return false;
   // تحذير تجاوز الرصيد عند الإرسال
   if(budgetItemId){
@@ -5265,6 +5279,9 @@ async function applyRequestEdit(o){
   const {reasonInput, detailedReasonInput, budgetItemId, beneficiaries, beneRows, total, requestNotes, identityDiffs} = o;
   const req = state.requests.find(r=>r.id===o.reqId);
   if(!req) return false;
+  // بناء-٣١: كشف التكرار لم يكن يعمل إطلاقاً عند تعديل طلب قائم، فقط عند إنشائه
+  const dupCheckEdit = await dupWarningConfirm(beneficiaries, req.companyId, req.id);
+  if(!dupCheckEdit.proceed) return false;
   const newStatus = statusForSteps(req.approvalSteps);
   const newLimitExceeded = checkLimitExceeded(req.centerId, total, beneficiaries);
   // ما الذي تغيّر فعلاً؟ يُحسب قبل تعديل الطلب، ليُكتب في السجلّ بدل «تعديل الطلب» المجرّدة
