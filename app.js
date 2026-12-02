@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.63.0', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.63.1', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -15014,7 +15014,6 @@ function renderLogin(app){
           <div style="margin-top:10px;text-align:center;">
             <a href="#" data-on-click="#110" style="font-size:var(--fs-label);color:var(--blue);text-decoration:underline;cursor:pointer;">نسيت كلمة المرور؟</a>
           </div>
-          ${devSwitcherHtml()}
         </div>
       </div>
     </div>
@@ -15081,46 +15080,6 @@ function resetRequestsBannerHtml(){
     </div>
     ${rows}
   </div>`;
-}
-
-// ── لوحة التبديل السريع (تجربة فقط) ───────────────────────────────────
-// تظهر على localhost / file:// أو عند ?dev=1 — ولا تظهر إطلاقاً على نطاق حقيقي.
-// لا تحوي كلمات مرور: تستعمل كلمة التجربة الموحّدة، والمدير يُكتب يدوياً.
-const DEV_TEST_PASSWORD = '123456';
-function isDevMode(){
-  try{
-    const h = location.hostname;
-    return h==='localhost' || h==='127.0.0.1' || h==='' || location.protocol==='file:'
-        || (new URLSearchParams(location.search).has('dev') && dbProjectRef()==='xisaigwntqeowathxpsr');
-  }catch(e){ return false; }
-}
-function devSwitcherHtml(){
-  if(!isDevMode()) return '';
-  const list = (state.users||[]).filter(u=>u.role!=='admin')
-    .sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
-  // بعد تفعيل RLS لا تُحمَّل الأسماء قبل الدخول. تظهر اللوحة بعد أول دخول
-  // في نفس الصفحة (عند الخروج تبقى الأسماء في الذاكرة).
-  if(!list.length) return `
-    <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);">
-      <div class="file-hint">⚙ وضع التجربة: سجّل الدخول مرة، وبعد الخروج تظهر هنا لوحة التبديل السريع.</div>
-    </div>`;
-  return `
-    <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);">
-      <div style="font-size:var(--fs-hint);font-weight:700;color:var(--amber);margin-bottom:8px;">
-        ⚙ تبديل سريع — وضع التجربة فقط
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">
-        ${list.map(u=>`<button class="btn btn-ghost" style="width:auto;min-height:40px;padding:0 10px;font-size:var(--fs-hint);border-width:1px;box-shadow:none;"
-           data-on-click="devLoginAs" data-on-click-args="${qa([qs(u.phone)])}" title="${escH((findRole(u.role)||{}).name||u.role)}">${escH(u.name)}</button>`).join('')}
-      </div>
-      <div class="file-hint" style="margin-top:8px;">كلمة المرور الموحّدة للتجربة: ${DEV_TEST_PASSWORD} — حسابا مدير النظام يُكتبان يدوياً.</div>
-    </div>`;
-}
-async function devLoginAs(phone){
-  if(!isDevMode()) return;
-  document.getElementById('loginPhone').value = phone;
-  document.getElementById('loginPassword').value = DEV_TEST_PASSWORD;
-  await attemptLogin();
 }
 
 function renderCustomDashboard(app){
@@ -17806,7 +17765,7 @@ function renderDetail(app){
 }
 
 // ===================== أثر الضغط على الأزرار: انشغال + منع الضغط المزدوج + ✓ عند النجاح =====================
-const BUSY_FNS = ['cusDocsReview','cusDocsFinish','cusReopenLine','saveSysIdentity','reviewCusLine','cusReviewerDone','cusAcctDecide','cusSign','cusLimSave','cusDraftSave','cusDescPick','cusDescChange','settleCusBalance','saveCusLine','deleteCusLine','submitCusClose','setUserAvatar','removeUserAvatar','submitCustody','confirmCustodyReceipt','approve','markDisbursed','resubmit','confirmRejectModal','submitBankTransfer','confirmManualSign','saveAccount','addCompany','addCenter','addCustomRole','addUser','saveUserEdit','saveCenterEdit','saveCompanyEdit','saveSigDesignerConfig','restoreRequest','confirmDeletePassword'];
+const BUSY_FNS = ['cusDocsReview','cusDocsFinish','cusReopenLine','saveSysIdentity','reviewCusLine','cusReviewerDone','cusAcctDecide','cusSign','cusLimSave','cusDraftSave','cusDescPick','cusDescChange','settleCusBalance','saveCusLine','deleteCusLine','submitCusClose','setUserAvatar','removeUserAvatar','submitCustody','confirmCustodyReceipt','approve','markDisbursed','resubmit','confirmRejectModal','submitBankTransfer','confirmManualSign','saveAccount','addCompany','addCenter','addCustomRole','addUser','saveUserEdit','saveCenterEdit','saveCompanyEdit','saveSigDesignerConfig','restoreRequest','confirmDeletePassword','voidPaidRequest','restorePaidRequest','deferEdit','deferRelease','cxSaveEntry','cxSaveOpening','cxVoid','cxMvOpen'];
 const _busyLocks = {};
 function clickedButton(){
   const ev = window.event, t = ev && ev.target;
