@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.65.2', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.65.3', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -3334,7 +3334,7 @@ function navSections(){
   { const cl = []; if(canSeeClients()) cl.push({label:'العملاء', views:['clients'], js:[["openClients",[]]]}); if(canSeeSuppliers()) cl.push({label:'الموردون', views:['suppliers'], js:[["openSuppliers",[]]]});
     if(cl.length) out.push({key:'cli', ico:'me', label:cl.length>1 ? 'العملاء والموردون' : cl[0].label, pages:cl}); }
   if(canSeeRecurring()) out.push({key:'rec', ico:'repeat', label:'القيود الدورية', count:recDueCount(), pages:[{label:'القيود الدورية', views:['recurring'], js:[["openRecurring",[0]]]}]});
-  if(canSeeAccounts()) out.push({key:'acc', ico:'bank', label:'المحاسبة', pages:[{label:'كشف الحركات الشهري', views:['glMonth'], js:[["openGlMonth",[]]]}, {label:'دليل الحسابات', views:['glChart'], js:[["openGlChart",[]]]}, {label:'ربط الحسابات', views:['glLinks'], js:[["openGlLinks",[]]]}]});
+  if(canSeeAccounts()) out.push({key:'acc', ico:'bank', label:'المحاسبة', pages:[{label:'كشف الحركات الشهري', views:['glMonth'], js:[["openGlMonth",[]]]}, {label:'دليل الحسابات', views:['glChart'], js:[["openGlChart",[]]]}, {label:'ربط الحسابات', views:['glLinks'], js:[["openGlLinks",[]]]}, {label:'تصدير ملف البنك', views:['bankExport'], js:[["openBankExport",[]]]}]});
   const rep = [];
   if(canSeeMonitor()) rep.push({label:'لوحة المتابعة', views:['monitor'], js:[["openMonitor",[]]]});
   if(pageLevel('ledger')!=='none') rep.push({label:'دفتر الحركات', views:['ledger'], js:[["#6",[]]]});
@@ -7779,6 +7779,7 @@ function render(){
   injectGroupNav();
   applyPageSections();
   ensureBottomBar();
+  renderBankExpFab();
   renderMobileTabs();
   markDupTitle();
   pageTidy();
@@ -8847,6 +8848,7 @@ function siteMapPages(){
     P.push({g:'المحاسبة', ico:'📑', label:'كشف الحركات الشهري', desc:'حركات الشهر قيوداً مدينة ودائنة بأرقام دليل الحسابات، مع مجاميع الحسابات والتصدير.', js:[["openGlMonth",[]]], guide:'gl', btns:[['تصدير الكشف','ملف Excel بالقيود ومجاميع الحسابات، ويُسجَّل التصدير'],['تحديث','يعيد حساب الكشف من حركات النظام']]});
     P.push({g:'المحاسبة', ico:'📚', label:'دليل الحسابات', desc:'حسابات الشركة بأرقامها: إضافة وتعديل وإيقاف.', js:[["openGlChart",[]]], guide:'gl', btns:[['+ حساب جديد','يضيف حساباً إلى الدليل'],['تعديل / حذف','الحذف للحساب غير المربوط فقط']]});
     P.push({g:'المحاسبة', ico:'🔗', label:'ربط الحسابات', desc:'حساب كل بند ومركز وصاحب عهدة، وإعدادات حسابات الشركة.', js:[["openGlLinks",[]]], guide:'gl', btns:[['اقتراح بالاسم','يربط المراكز بحسابات أماناتها المطابقة لأسمائها بعد تأكيدك'],['حساب باسمه','ينشئ حساب عهدة لصاحب العهدة ويربطه']]});
+    P.push({g:'المحاسبة', ico:'🏦', label:'تصدير ملف البنك', desc:'يصدّر بيانات مستفيدي الطلبات المحوَّلة بنكياً (Excel/CSV)، مع تحذير عند إعادة تصدير طلب سبق تصديره.', js:[["openBankExport",[]]], btns:[['إضافة من كل طلب','زر «أضف لتصدير البنك» داخل كل طلب وصل لمرحلة التحويل'],['تصدير الكل دفعة واحدة','من فقاعة التصدير العائمة أو من هذه الصفحة']]});
   }
   if(pageLevel('analytics')!=='none' || isAdmin) P.push({g:'المالية', ico:'📊', label:'التحليلات المالية', desc:'رسوم وأرقام المصروف والمتاح.', js:[["openAnalytics",[]]], guide:'acct', btns:[]});
   if(!isAdmin) P.push({g:'حسابي', ico:'👤', label:'حسابي', desc:'بياناتك وتوقيعك وكلمة مرورك.', js:[["openAccount",[]]], guide:'start', btns:[['حفظ','يحفظ التعديلات']]});
@@ -15355,13 +15357,9 @@ function renderDashboard(app){
   `;
 
   // البطاقات الكبيرة والشريط الأصفر وسطر الدور حُذفت: أزرار الفلتر وسطر المجموع تغني عنها
+  // زر تصدير ملف البنك انتقل: لا صندوق هنا (كان يدفع قائمة الطلبات لأسفل) — الزر الآن داخل كل طلب على حدة + فقاعة عائمة + صفحة التصدير تحت «المحاسبة»
   app.innerHTML = `
     <h1 style="margin:0;">${listTitle==='طلباتي' ? 'طلباتي' : 'طلبات الصرف'}</h1>
-    ${bankExpAllowed() ? `<div class="card no-print" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--teal-bg,#eef6f6);">
-      <span>${bankExpList().length} طلب بانتظار التحويل البنكي الآن</span>
-      <div style="flex:1;"></div>
-      <button type="button" class="btn btn-primary btn-sm" data-on-click="openBankExport">${qi('bank','qi-btn')}تصدير ملف البنك</button>
-    </div>` : ''}
     ${periodBar}
     ${listHtml}
   `;
@@ -17680,6 +17678,14 @@ function renderDetail(app){
   if(pNow) actionsHtml = paperNoticeHtml(req, pNow, true) + actionsHtml;
   const pDone = (req.approvalSteps||[]).filter(s=>s.method==='paper' && s.paperPath && ['approved','rejected'].includes(s.status));
   if(pDone.length) actionsHtml = `<div class="note-box no-print paper-docs"><b>أوراق الاعتماد الموقعة:</b> ${pDone.map(s=>`<button type="button" class="btn btn-ghost btn-sm" data-on-click="paperView" data-on-click-args="${qa([(''+req.id), (''+s.id)])}">📄 ${escH((userById(s.approverId)||{}).name||'')} — ${s.status==='rejected' ? 'رفض' : 'اعتماد'} ${escH(String(s.paperSignedAt||'').split('-').reverse().join('-'))}</button>`).join(' ')}</div>` + actionsHtml;
+
+  // تصدير ملف البنك: زر إضافة/إزالة من قائمة التصدير على كل طلب وصل لمرحلة التحويل أو تجاوزها
+  if(bankExpAllowed() && BANK_EXP_ALL_STATUSES.includes(req.status) && !req.isCancelled && !deferActive(req)){
+    const inQ = !!(state.bankExp && state.bankExp.sel && state.bankExp.sel.has(req.id));
+    actionsHtml += `<div class="actions-row no-print" data-bar-actions>
+      <button type="button" class="btn ${inQ?'btn-approve':'btn-ghost'} btn-md2" data-on-click="bankExpToggle" data-on-click-args="${qa([(''+req.id)])}" title="يضيف هذا الطلب لقائمة تصدير ملف البنك (أو يزيله منها)">${inQ ? '✓ في قائمة تصدير البنك' : '➕ أضف لتصدير البنك'}</button>
+    </div>`;
+  }
 
   // هل الطلب وصل للذيل التنفيذي أو اعتمده أحد؟
   const isInTail = TAIL_FLOW.includes(req.status) && req.status !== 'completed';
@@ -22268,7 +22274,8 @@ async function bankExpCheckPrior(ids){
   }catch(e){ console.error('فحص سجل تصدير البنك', e); return null; }
 }
 async function bankExpRun(fmt){
-  const s = state.bankExp || {sel:new Set()}, list = bankExpList(s.tab).filter(r=>s.sel.has(r.id));
+  const s = state.bankExp || {sel:new Set()};
+  const list = Array.from(s.sel||[]).map(id=>(state.requests||[]).find(r=>r.id===id && r.companyId===state.currentCompanyId)).filter(Boolean);
   if(!list.length){ showToast('اختر طلباً واحداً على الأقل','error'); return; }
   const ids = list.map(r=>r.id);
   const prior = await bankExpCheckPrior(ids);
@@ -22294,7 +22301,34 @@ async function bankExpRun(fmt){
   const totalAmount = Math.round(body.reduce((a,r)=>a+Number(r[4]||0),0)*1000)/1000;
   const {error} = await db.from('request_bank_exports').insert({company_id: state.currentCompanyId, request_ids: ids, beneficiary_count: body.length, total_amount: totalAmount, format: fmt});
   if(error) showToast('صُدِّر الملف، وتعذّر تسجيل التصدير: '+(error.message||''), 'error');
-  else showToast('صُدِّر ملف البنك وسُجِّل التصدير', 'success');
+  else { showToast('صُدِّر ملف البنك وسُجِّل التصدير', 'success'); ids.forEach(id=>s.sel.delete(id)); render(); }
+}
+function bankExpFabToggle(){ const p = document.getElementById('bankExpPanel'); if(p) p.classList.toggle('open'); }
+function renderBankExpFab(){
+  let el = document.getElementById('bankExpFab');
+  const n = (bankExpAllowed() && state.bankExp && state.bankExp.sel) ? state.bankExp.sel.size : 0;
+  if(!state.user || !n){ if(el) el.remove(); return; }
+  if(!el){ el = document.createElement('div'); el.id = 'bankExpFab'; el.className = 'bankexp-fab no-print'; document.body.appendChild(el); }
+  const rows = Array.from(state.bankExp.sel).map(id=>{
+    const r = (state.requests||[]).find(x=>x.id===id); if(!r) return '';
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--line);">
+      <span style="font-size:var(--fs-label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escH(r.number||r.id)} — ${escH(r.reason||'')}</span>
+      <span style="cursor:pointer;color:var(--red);flex:0 0 auto;" data-on-click="bankExpToggle" data-on-click-args="${qa([id])}">✕</span>
+    </div>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="bankexp-panel" id="bankExpPanel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <b style="font-size:var(--fs-body);">قائمة تصدير البنك (${n})</b>
+        <span style="cursor:pointer;color:var(--muted);font-size:var(--fs-h3);padding:0 4px;" data-on-click="bankExpFabToggle">✕</span>
+      </div>
+      <div style="max-height:160px;overflow-y:auto;margin-bottom:10px;">${rows}</div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" data-on-click="bankExpRun" data-on-click-args="${qa(['xlsx'])}">${qi('download','qi-btn')}Excel</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-on-click="bankExpRun" data-on-click-args="${qa(['csv'])}">CSV</button>
+      </div>
+    </div>
+    <button type="button" class="bankexp-fab-btn" data-on-click="bankExpFabToggle">${qi('bank','qi-btn')} تصدير البنك · ${n}</button>`;
 }
 
 // ---------- «يُصرف من» لموظف المركز في نموذج الطلب: مركزه أو أحد بنوده، لا بنود ميزانية الشركة ----------

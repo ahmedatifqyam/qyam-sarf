@@ -725,12 +725,16 @@
   .req-card .badge-pending{font-size:var(--fs-xs);padding:3px 8px;}
   .req-card .badge-pending.badge-own-turn{font-size:var(--fs-hint);padding:4px 12px;font-weight:700;}
   .budget-fab{position:fixed;bottom:calc(var(--bar-h,0px) + 12px);left:20px;z-index:40;}
-  .budget-fab-btn{border:1.5px solid;border-radius:24px;padding:8px 16px;font-size:var(--fs-label);font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,0.15);}
+  .budget-fab-btn{border:1.5px solid;border-radius:8px;padding:8px 16px;font-size:var(--fs-label);font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,0.15);}
   .budget-fab-btn.lv-ok{color:var(--green);border-color:var(--green);background:var(--green-bg);}
   .budget-fab-btn.lv-amber{color:var(--amber);border-color:var(--amber);background:var(--amber-bg);}
   .budget-fab-btn.lv-red{color:#fff;border-color:var(--red);background:var(--red);}
   .budget-panel{display:none;position:absolute;bottom:48px;left:0;width:360px;max-width:calc(100vw - 40px);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 8px 28px rgba(0,0,0,0.18);}
   .budget-panel.open{display:block;}
+  .bankexp-fab{position:fixed;bottom:calc(var(--bar-h,0px) + 12px);right:20px;z-index:40;}
+  .bankexp-fab-btn{border:1.5px solid var(--primary,#1B2733);border-radius:8px;padding:8px 16px;font-size:var(--fs-label);font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,0.15);color:#fff;background:var(--primary,#1B2733);}
+  .bankexp-panel{display:none;position:absolute;bottom:48px;right:0;width:320px;max-width:calc(100vw - 40px);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 8px 28px rgba(0,0,0,0.18);}
+  .bankexp-panel.open{display:block;}
   .exec-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;}
   .exec-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:center;}
   .exec-card .num{display:block;font-size:var(--fs-h1);font-weight:700;color:var(--ink-text);}
