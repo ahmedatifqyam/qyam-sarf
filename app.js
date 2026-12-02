@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.65.0', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.65.1', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -15355,11 +15355,11 @@ function renderDashboard(app){
   `;
 
   // البطاقات الكبيرة والشريط الأصفر وسطر الدور حُذفت: أزرار الفلتر وسطر المجموع تغني عنها
-  const bankExpCount = bankExpAllowed() ? bankExpList().length : 0;
   app.innerHTML = `
     <h1 style="margin:0;">${listTitle==='طلباتي' ? 'طلباتي' : 'طلبات الصرف'}</h1>
-    ${bankExpCount ? `<div class="card no-print" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--teal-bg,#eef6f6);">
-      <span>${bankExpCount} طلب بانتظار التحويل البنكي</span>
+    ${bankExpAllowed() ? `<div class="card no-print" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--teal-bg,#eef6f6);">
+      <span>${bankExpList().length} طلب بانتظار التحويل البنكي الآن</span>
+      <div style="flex:1;"></div>
       <button type="button" class="btn btn-primary btn-sm" data-on-click="openBankExport">${qi('bank','qi-btn')}تصدير ملف البنك</button>
     </div>` : ''}
     ${periodBar}
