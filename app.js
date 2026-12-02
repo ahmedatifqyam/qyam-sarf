@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.65.1', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.65.2', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -22204,26 +22204,44 @@ function qylDownload(blob, name){ const a = document.createElement('a'); a.href 
 // ---------- (1.65.0) تصدير ملف البنك: بيانات المستفيدين (بالإنجليزي) لطلبات «طلب التحويل» المحدَّدة ----------
 // تصدير نفس الطلب أكثر من مرة لا يُمنع، لكن يُحذَّر منه أولاً (سجل request_bank_exports يحفظ كل تصدير: من ومتى).
 function bankExpAllowed(){ return !!state.user && ['accountant','cfo','admin'].includes(state.user.role); }
-function bankExpList(){
+const BANK_EXP_ALL_STATUSES = ['pending_transfer_request','pending_transfer_approval','pending_disbursement','completed'];
+function bankExpList(mode){
   const cid = state.currentCompanyId;
-  return (state.requests||[]).filter(r=>r.companyId===cid && r.status==='pending_transfer_request' && !r.isCancelled && !deferActive(r));
+  const statuses = mode==='all' ? BANK_EXP_ALL_STATUSES : ['pending_transfer_request'];
+  let list = (state.requests||[]).filter(r=>r.companyId===cid && statuses.includes(r.status) && !r.isCancelled && !deferActive(r));
+  const q = (state.bankExp && state.bankExp.q || '').trim();
+  if(q) list = list.filter(r=>(r.number||'').includes(q) || (r.reason||'').includes(q));
+  return list.sort((a,b)=> new Date(b.createdAtRaw||0) - new Date(a.createdAtRaw||0));
 }
-function openBankExport(){ state.view = 'bankExport'; state.bankExp = state.bankExp || {sel:new Set()}; render(); window.scrollTo(0,0); }
+function openBankExport(){ state.view = 'bankExport'; state.bankExp = state.bankExp || {sel:new Set(), tab:'pending', q:''}; render(); window.scrollTo(0,0); }
+function bankExpSetTab(tab){ const s = state.bankExp = state.bankExp || {sel:new Set()}; s.tab = tab; render(); }
+function bankExpSearch(q){ const s = state.bankExp = state.bankExp || {sel:new Set()}; s.q = q; render(); }
 function bankExpToggle(id){ const s = state.bankExp = state.bankExp || {sel:new Set()}; if(s.sel.has(id)) s.sel.delete(id); else s.sel.add(id); render(); }
 function bankExpToggleAll(){
-  const s = state.bankExp = state.bankExp || {sel:new Set()}, list = bankExpList();
+  const s = state.bankExp = state.bankExp || {sel:new Set()}, list = bankExpList(s.tab);
   if(list.length && list.every(r=>s.sel.has(r.id))) list.forEach(r=>s.sel.delete(r.id));
   else list.forEach(r=>s.sel.add(r.id));
   render();
 }
+const BANK_EXP_STATUS_LABEL = {pending_transfer_request:'طلب تحويل', pending_transfer_approval:'بانتظار اعتماد التحويل', pending_disbursement:'بانتظار الصرف', completed:'مكتمل'};
 function renderBankExport(app){
   if(!bankExpAllowed()){ app.innerHTML = `<div class="card"><h2>تصدير ملف البنك</h2><p class="sub">هذه الصفحة للمحاسب والمدير المالي ومدير النظام.</p></div>`; return; }
-  const s = state.bankExp = state.bankExp || {sel:new Set()}, list = bankExpList();
+  const s = state.bankExp = state.bankExp || {sel:new Set(), tab:'pending', q:''};
+  if(!s.tab) s.tab = 'pending';
+  const list = bankExpList(s.tab);
   const allSel = !!list.length && list.every(r=>s.sel.has(r.id));
   app.innerHTML = `
     <h1>تصدير ملف البنك</h1>
-    <p class="sub">يصدّر بيانات المستفيدين (الاسم بالإنجليزي أولاً، ثم الآيبان والمبلغ) لطلبات «طلب التحويل» المحدَّدة أدناه. تصدير الطلب نفسه مرة أخرى يُظهر تحذيراً قبل المتابعة.</p>
-    ${!list.length ? '<div class="empty">لا توجد طلبات في مرحلة «طلب التحويل» حالياً</div>' : `
+    <p class="sub">يصدّر بيانات المستفيدين (الاسم بالإنجليزي أولاً، ثم الآيبان والمبلغ) للطلبات المحدَّدة أدناه. تصدير الطلب نفسه مرة أخرى يُظهر تحذيراً قبل المتابعة.</p>
+    <div class="card" style="margin-bottom:12px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn ${s.tab==='pending'?'btn-primary':'btn-ghost'} btn-sm" data-on-click="bankExpSetTab" data-on-click-args="${qa(['pending'])}">بانتظار التحويل الآن</button>
+        <button type="button" class="btn ${s.tab==='all'?'btn-primary':'btn-ghost'} btn-sm" data-on-click="bankExpSetTab" data-on-click-args="${qa(['all'])}">كل الطلبات المحوَّلة (لإعادة التصدير)</button>
+        <div style="flex:1;"></div>
+        <input type="text" placeholder="بحث برقم الطلب أو الموضوع" value="${escH(s.q||'')}" data-on-input="bankExpSearch" data-on-input-args="${qa([QA.v])}" style="max-width:220px;">
+      </div>
+    </div>
+    ${!list.length ? `<div class="empty">${s.tab==='all' ? 'لا توجد طلبات محوَّلة مطابقة' : 'لا توجد طلبات في مرحلة «طلب التحويل» حالياً'}</div>` : `
     <div class="card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
         <label class="chk-card"><input type="checkbox" ${allSel?'checked':''} data-on-change="bankExpToggleAll"><span>تحديد الكل (${list.length})</span></label>
@@ -22231,11 +22249,12 @@ function renderBankExport(app){
         <button type="button" class="btn btn-primary btn-md" data-on-click="bankExpRun" data-on-click-args="${qa(['xlsx'])}">${qi('download','qi-btn')}تصدير Excel</button>
         <button type="button" class="btn btn-ghost btn-md" data-on-click="bankExpRun" data-on-click-args="${qa(['csv'])}">تصدير CSV</button>
       </div>
-      <div style="overflow-x:auto;"><table class="exec-table"><thead><tr><th></th><th>رقم الطلب</th><th>الموضوع</th><th>المستفيدون</th><th>المبلغ</th></tr></thead>
+      <div style="overflow-x:auto;"><table class="exec-table"><thead><tr><th></th><th>رقم الطلب</th><th>الموضوع</th>${s.tab==='all'?'<th>الحالة</th>':''}<th>المستفيدون</th><th>المبلغ</th></tr></thead>
       <tbody>${list.map(r=>`<tr>
         <td><input type="checkbox" ${s.sel.has(r.id)?'checked':''} data-on-change="bankExpToggle" data-on-change-args="${qa([r.id])}"></td>
         <td>${r.number||'<span style="color:var(--amber);">⏳ قيد المراجعة</span>'}</td>
         <td>${escH(r.reason)}</td>
+        ${s.tab==='all'?`<td>${BANK_EXP_STATUS_LABEL[r.status]||r.status}</td>`:''}
         <td>${r.beneficiaries.length}</td>
         <td style="font-weight:700;">${fmtKWDHtml(r.totalAmount)} د.ك</td></tr>`).join('')}</tbody></table></div>
     </div>`}
@@ -22249,7 +22268,7 @@ async function bankExpCheckPrior(ids){
   }catch(e){ console.error('فحص سجل تصدير البنك', e); return null; }
 }
 async function bankExpRun(fmt){
-  const s = state.bankExp || {sel:new Set()}, list = bankExpList().filter(r=>s.sel.has(r.id));
+  const s = state.bankExp || {sel:new Set()}, list = bankExpList(s.tab).filter(r=>s.sel.has(r.id));
   if(!list.length){ showToast('اختر طلباً واحداً على الأقل','error'); return; }
   const ids = list.map(r=>r.id);
   const prior = await bankExpCheckPrior(ids);
