@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.64.0', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.65.0', APP_VERSION_DATE = '2026-12-02';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -627,7 +627,7 @@ function mapRequestRow(r){
       extra:Number(b.extra||0), extraNote:b.extra_note||'', contractId:b.contract_id||null, supplierId:b.supplier_id||null
     })),
     history:(r.request_history||[]).slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(h=>({
-      step:h.step, actor:h.actor, userId:h.user_id, action:h.action, note:h.note||'', time:h.time, signatureOverride:h.signature_override||'', createdAt:h.created_at
+      step:h.step, actor:h.actor, userId:h.user_id, action:h.action, note:h.note||'', time:h.time, signatureOverride:h.signature_override||'', createdAt:h.created_at, impersonatedBy:h.impersonated_by||null
     })),
     approvalSteps:(r.request_approval_steps||[]).slice().sort((a,b)=>a.sequence_order-b.sequence_order).map(s=>({
       id:s.id, approverId:s.approver_id, sequenceOrder:s.sequence_order, roleLabel:s.role_label,
@@ -4221,8 +4221,20 @@ function editRequest(id){
   render();
 }
 
+// بناء-٣١: أثناء «التصفح كمستخدم آخر» كانت كل الإجراءات تُسجَّل باسم الموظف
+// المُنتحَل فقط، بلا أثر ظاهر في الواجهة لهوية مدير النظام الذي نفّذها فعلاً
+// (auth_uid في القاعدة يحمل الهوية الحقيقية دائماً، لكنه غير ظاهر لمن يقرأ
+// السجل). هذا الوسم يظهر ذلك بصراحة في كل سطر سجل نشأ أثناء انتحال.
+function impersonationTagHtml(impersonatedById){
+  if(!impersonatedById) return '';
+  const admin = (state.users||[]).find(u=>u.id===impersonatedById);
+  return `<div style="color:var(--amber);font-size:var(--fs-xs);margin-top:2px;">⚠ نفّذه ${escH(admin ? admin.name : 'مدير النظام')} أثناء التصفح كمستخدم آخر</div>`;
+}
 async function pushHistory(req, entry){
-  const result = await db.from('request_history').insert({request_id:req.id, step:entry.step, actor:entry.actor, user_id:entry.userId, action:entry.action, note:entry.note, time:entry.time, signature_override: entry.signatureOverride||null});
+  // بناء-٣١: عمود منفصل impersonated_by بدل إلحاق نص بـnote، لأن بعض
+  // القيم في note مُرمَّزة ويُعاد تفسيرها آلياً (مثل "|ids:" وnotif_target:)
+  // فإلحاق نص فيها كان سيكسرها.
+  const result = await db.from('request_history').insert({request_id:req.id, step:entry.step, actor:entry.actor, user_id:entry.userId, action:entry.action, note:entry.note, time:entry.time, signature_override: entry.signatureOverride||null, impersonated_by: state.impersonatingFromAdmin||null});
   if(!(await dbCheck(result, 'حفظ سجل الإجراء'))) return false;
   req.history.push(entry);
   return true;
@@ -5215,7 +5227,7 @@ async function createNewRequest(o){
   if(isCustody) req.requestType = 'custody'; else if(nrIsWc(o.requestType)) req.requestType = o.requestType;
   // سجل الإنشاء أولاً، فيأتي قبل «اعتمد بإنشائه الطلب» إن سجّله الخادم
   const h0 = req.history[0];
-  await dbCheck(await db.from('request_history').insert({request_id:req.id, step:h0.step, actor:h0.actor, user_id:h0.userId, action:h0.action, note:h0.note, time:h0.time}), 'حفظ سجل الإنشاء');
+  await dbCheck(await db.from('request_history').insert({request_id:req.id, step:h0.step, actor:h0.actor, user_id:h0.userId, action:h0.action, note:h0.note, time:h0.time, impersonated_by: state.impersonatingFromAdmin||null}), 'حفظ سجل الإنشاء');
   // العهدة: صفّها يُكتب فور الطلب، فيرفض الخادم مبكراً من بلغ الحد الأقصى، ويُحذف الطلب معه
   if(o.afterInsert && !(await o.afterInsert(req))){ await db.from('requests').delete().eq('id', req.id); return false; }
   // مسار الاعتماد يبنيه الخادم من الهيكل التنظيمي (qy_set_chain)؛ المتصفح لا يضيف خطوات المسار
@@ -5323,7 +5335,7 @@ async function applyRequestEdit(o){
   if(oldIds.length>0){
     await dbCheck(await db.from('request_beneficiaries').delete().in('id', oldIds), 'حذف المستفيدين القدامى بعد التحديث');
   }
-  await dbCheck(await db.from('request_history').insert({request_id:req.id, step:histEntry.step, actor:histEntry.actor, user_id:histEntry.userId, action:histEntry.action, note:histEntry.note, time:histEntry.time}), 'حفظ سجل التعديل');
+  await dbCheck(await db.from('request_history').insert({request_id:req.id, step:histEntry.step, actor:histEntry.actor, user_id:histEntry.userId, action:histEntry.action, note:histEntry.note, time:histEntry.time, impersonated_by: state.impersonatingFromAdmin||null}), 'حفظ سجل التعديل');
   req.reason = reasonInput;
   req.detailedReason = detailedReasonInput;
   req.salutationText = o.salutationText||'';
@@ -7731,6 +7743,7 @@ function render(){
   else if(state.view==='verifySettings') renderVerifySettings(app);
   else if(state.view==='handovers') renderHandovers(app);
   else if(state.view==='oldRequests') renderOldRequests(app);
+  else if(state.view==='bankExport') renderBankExport(app);
   else if(state.view==='pathCheck') renderPathCheckPage(app);
   else if(state.view==='monitor') renderMonitor(app);
   else if(state.view==='glChart') renderGlChart(app);
@@ -15342,8 +15355,13 @@ function renderDashboard(app){
   `;
 
   // البطاقات الكبيرة والشريط الأصفر وسطر الدور حُذفت: أزرار الفلتر وسطر المجموع تغني عنها
+  const bankExpCount = bankExpAllowed() ? bankExpList().length : 0;
   app.innerHTML = `
     <h1 style="margin:0;">${listTitle==='طلباتي' ? 'طلباتي' : 'طلبات الصرف'}</h1>
+    ${bankExpCount ? `<div class="card no-print" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--teal-bg,#eef6f6);">
+      <span>${bankExpCount} طلب بانتظار التحويل البنكي</span>
+      <button type="button" class="btn btn-primary btn-sm" data-on-click="openBankExport">${qi('bank','qi-btn')}تصدير ملف البنك</button>
+    </div>` : ''}
     ${periodBar}
     ${listHtml}
   `;
@@ -17311,7 +17329,7 @@ function custodyMobileHtml(kc, req, act){
       ${act}
       ${sec('lines', `السندات <span class="cnt">${L.length}</span>`, L.length ? `<div class="mcus-lines">${rows}</div>` : '<div class="empty" style="margin:8px 0;">لا سندات بعد' + (canAdd ? ' — اضغط «📷 سند جديد» في الأسفل' : '') + '</div>', true)}
       ${lim ? sec('limit', 'حد الصرف فوق العهدة', lim, false) : ''}
-      ${sec('hist', 'سجل الطلب والعهدة', H.map(h=>`<div class="history-item"><div class="t">${h.time}</div><div><b>${escH(h.actor)}</b> — ${escH(h.action)}${h.note ? `<div style="color:var(--red);margin-top:2px;">${escH(String(h.note).split('|ids:')[0])}</div>` : ''}</div></div>`).join(''), false)}
+      ${sec('hist', 'سجل الطلب والعهدة', H.map(h=>`<div class="history-item"><div class="t">${h.time}</div><div><b>${escH(h.actor)}</b> — ${escH(h.action)}${impersonationTagHtml(h.impersonatedBy)}${h.note ? `<div style="color:var(--red);margin-top:2px;">${escH(String(h.note).split('|ids:')[0])}</div>` : ''}</div></div>`).join(''), false)}
     </div>
     ${state.cusPathOpen ? mpathHtml('مسار العهدة', custodyLifeStepperHtml(req, kc)) : ''}`;
 }
@@ -17764,6 +17782,7 @@ function renderDetail(app){
           <div class="history-item">
             <div class="t">${h.time}</div>
             <div><b>${escH(h.actor)}</b> — ${escH(h.action)} <span style="color:var(--muted);">(${escH(STEP_LABELS[h.step]||h.step)})</span>
+              ${impersonationTagHtml(h.impersonatedBy)}
               ${h.note ? `<div style="color:var(--red);margin-top:2px;">${escH(String(h.note).split('|ids:')[0])}</div>` : ''}
             </div>
           </div>`).join('')}
@@ -22181,6 +22200,83 @@ async function qyExportData(fmt, d){
   setTimeout(()=>{ window.print(); setTimeout(()=>{ if(document.body.classList.contains('printing-qyl') && !window.matchMedia('print').matches) done(); }, 1500); }, 150);
 }
 function qylDownload(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+// ---------- (1.65.0) تصدير ملف البنك: بيانات المستفيدين (بالإنجليزي) لطلبات «طلب التحويل» المحدَّدة ----------
+// تصدير نفس الطلب أكثر من مرة لا يُمنع، لكن يُحذَّر منه أولاً (سجل request_bank_exports يحفظ كل تصدير: من ومتى).
+function bankExpAllowed(){ return !!state.user && ['accountant','cfo','admin'].includes(state.user.role); }
+function bankExpList(){
+  const cid = state.currentCompanyId;
+  return (state.requests||[]).filter(r=>r.companyId===cid && r.status==='pending_transfer_request' && !r.isCancelled && !deferActive(r));
+}
+function openBankExport(){ state.view = 'bankExport'; state.bankExp = state.bankExp || {sel:new Set()}; render(); window.scrollTo(0,0); }
+function bankExpToggle(id){ const s = state.bankExp = state.bankExp || {sel:new Set()}; if(s.sel.has(id)) s.sel.delete(id); else s.sel.add(id); render(); }
+function bankExpToggleAll(){
+  const s = state.bankExp = state.bankExp || {sel:new Set()}, list = bankExpList();
+  if(list.length && list.every(r=>s.sel.has(r.id))) list.forEach(r=>s.sel.delete(r.id));
+  else list.forEach(r=>s.sel.add(r.id));
+  render();
+}
+function renderBankExport(app){
+  if(!bankExpAllowed()){ app.innerHTML = `<div class="card"><h2>تصدير ملف البنك</h2><p class="sub">هذه الصفحة للمحاسب والمدير المالي ومدير النظام.</p></div>`; return; }
+  const s = state.bankExp = state.bankExp || {sel:new Set()}, list = bankExpList();
+  const allSel = !!list.length && list.every(r=>s.sel.has(r.id));
+  app.innerHTML = `
+    <h1>تصدير ملف البنك</h1>
+    <p class="sub">يصدّر بيانات المستفيدين (الاسم بالإنجليزي أولاً، ثم الآيبان والمبلغ) لطلبات «طلب التحويل» المحدَّدة أدناه. تصدير الطلب نفسه مرة أخرى يُظهر تحذيراً قبل المتابعة.</p>
+    ${!list.length ? '<div class="empty">لا توجد طلبات في مرحلة «طلب التحويل» حالياً</div>' : `
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+        <label class="chk-card"><input type="checkbox" ${allSel?'checked':''} data-on-change="bankExpToggleAll"><span>تحديد الكل (${list.length})</span></label>
+        <div style="flex:1;"></div>
+        <button type="button" class="btn btn-primary btn-md" data-on-click="bankExpRun" data-on-click-args="${qa(['xlsx'])}">${qi('download','qi-btn')}تصدير Excel</button>
+        <button type="button" class="btn btn-ghost btn-md" data-on-click="bankExpRun" data-on-click-args="${qa(['csv'])}">تصدير CSV</button>
+      </div>
+      <div style="overflow-x:auto;"><table class="exec-table"><thead><tr><th></th><th>رقم الطلب</th><th>الموضوع</th><th>المستفيدون</th><th>المبلغ</th></tr></thead>
+      <tbody>${list.map(r=>`<tr>
+        <td><input type="checkbox" ${s.sel.has(r.id)?'checked':''} data-on-change="bankExpToggle" data-on-change-args="${qa([r.id])}"></td>
+        <td>${r.number||'<span style="color:var(--amber);">⏳ قيد المراجعة</span>'}</td>
+        <td>${escH(r.reason)}</td>
+        <td>${r.beneficiaries.length}</td>
+        <td style="font-weight:700;">${fmtKWDHtml(r.totalAmount)} د.ك</td></tr>`).join('')}</tbody></table></div>
+    </div>`}
+  `;
+}
+async function bankExpCheckPrior(ids){
+  try{
+    const {data, error} = await db.from('request_bank_exports').select('request_ids,exported_at,exported_by_name').eq('company_id', state.currentCompanyId).overlaps('request_ids', ids);
+    if(error){ console.error('فحص سجل تصدير البنك', error); return null; }
+    return data||[];
+  }catch(e){ console.error('فحص سجل تصدير البنك', e); return null; }
+}
+async function bankExpRun(fmt){
+  const s = state.bankExp || {sel:new Set()}, list = bankExpList().filter(r=>s.sel.has(r.id));
+  if(!list.length){ showToast('اختر طلباً واحداً على الأقل','error'); return; }
+  const ids = list.map(r=>r.id);
+  const prior = await bankExpCheckPrior(ids);
+  if(prior===null){ showToast('تعذّر التحقق من سجل التصدير السابق — حاول مرة أخرى','error'); return; }
+  if(prior.length){
+    const hitIds = new Set(); prior.forEach(p=>(p.request_ids||[]).forEach(x=>{ if(ids.includes(x)) hitIds.add(x); }));
+    const hitNums = list.filter(r=>hitIds.has(r.id)).map(r=>r.number||r.id);
+    const first = prior.slice().sort((a,b)=>new Date(a.exported_at)-new Date(b.exported_at))[0];
+    const proceed = confirm(`⚠️ تصدير سابق\n\nهذه الطلبات صُدِّرت من قبل: ${hitNums.join('، ')}\nأول تصدير: ${fmtDateDMY(first.exported_at)} بواسطة ${first.exported_by_name||'—'}\n\nهل تريد المتابعة والتصدير مرة أخرى؟`);
+    if(!proceed) return;
+  }
+  const head = ['رقم الطلب','اسم المستفيد (إنجليزي)','الاسم بالعربي','الآيبان','المبلغ','البيان'];
+  const body = [];
+  list.forEach(r=>{
+    (r.beneficiaries||[]).forEach(b=>{
+      const net = Math.round((Number(b.amount||0) - Number(b.deduction||0) + Number(b.extra||0))*1000)/1000;
+      const nameEn = (b.nameEn||'').trim();
+      body.push([r.number||r.id, nameEn || '⚠ بلا اسم إنجليزي', b.name||'', b.iban||'', net, b.statement||r.reason||'']);
+    });
+  });
+  if(!body.length){ showToast('لا يوجد مستفيدون في الطلبات المحددة','error'); return; }
+  await qyExportData(fmt, {title:'ملف تحويل البنك', period:'', company:qyCompanyName(), head, body, numIdx:new Set([4])});
+  const totalAmount = Math.round(body.reduce((a,r)=>a+Number(r[4]||0),0)*1000)/1000;
+  const {error} = await db.from('request_bank_exports').insert({company_id: state.currentCompanyId, request_ids: ids, beneficiary_count: body.length, total_amount: totalAmount, format: fmt});
+  if(error) showToast('صُدِّر الملف، وتعذّر تسجيل التصدير: '+(error.message||''), 'error');
+  else showToast('صُدِّر ملف البنك وسُجِّل التصدير', 'success');
+}
 
 // ---------- «يُصرف من» لموظف المركز في نموذج الطلب: مركزه أو أحد بنوده، لا بنود ميزانية الشركة ----------
 function nrCenterUnitHtml(d){
