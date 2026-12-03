@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.67.1', APP_VERSION_DATE = '2026-12-03';
+const APP_VERSION = '1.67.2', APP_VERSION_DATE = '2026-12-03';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -20360,19 +20360,15 @@ function prjDocFormHtml(){
       </div></div>
     <div id="pjdq_wrap" class="pj-sec" ${cq==='__new' ? '' : 'hidden'}><div class="pj-sec-h">طلب العميل الجديد</div>${prjCreqFieldsHtml({req_date:cxToday(), channel:'whatsapp', description:d._cq_desc||'', files:[]}, 'pjdq')}</div>
     <div class="pj-sec">
-      <div class="pj-row">
-        <div class="pf w160"><label for="pjd_doc_type">نوع الوثيقة</label><select id="pjd_doc_type">${PRJ_DOC_TYPES.map(([k,l])=>`<option value="${k}" ${d.doc_type===k?'selected':''}>${l}</option>`).join('')}</select></div>
-        <div class="pf w160"><label for="pjd_doc_date">تاريخ الوثيقة</label><input id="pjd_doc_date" type="date" value="${escH(d.doc_date||'')}"></div>
-        <div class="pf grow1"><label for="pjd_client_id">العميل</label><select id="pjd_client_id" ${lock ? 'disabled title="العميل مرتبط بالمشروع ولا يتغير بعد فتحه"' : ''} data-on-change="prjClientPick" data-on-change-args="${qa(['doc', QA.v])}"><option value="">— اختر العميل —</option><option value="__new">+ عميل جديد…</option>${clients.map(({c,depth})=>`<option value="${escH(c.id)}" ${d.client_id===c.id?'selected':''}>${depth?'— ':''}${escH(c.name)}</option>`).join('')}</select></div>
-      </div>
-      <div class="pj-row">
-        <div class="pf grow1"><label for="pjd_title">العنوان</label><input id="pjd_title" type="text" value="${escH(d.title||'')}" placeholder="مثال: إدارة حسابات التواصل — الوقف الكبير"></div>
-        <div class="pf grow1"><label for="pjd_notes">ملاحظات</label><input id="pjd_notes" type="text" value="${escH(d.notes||'')}" placeholder="اختياري"></div>
-      </div>
-      <div class="pj-row">
-        <div class="pf grow1"><label for="pjd_contract_id">المرجع (العقد أو الملحق)</label><select id="pjd_contract_id">${prjContractOpts(d.client_id, d.contract_id)}</select></div>
-        <div class="pf grow1"><label for="pjd_file">ملف الوثيقة${d.file_path ? ' (اتركه للإبقاء على الحالي)' : ''}</label><input id="pjd_file" type="file" accept="application/pdf,image/*"></div>
-        ${lock ? `<div class="pf grow1"><label for="pjd_signed">النسخة الموقّعة${d.signed_path ? ' (اتركه للإبقاء على الحالية)' : ''}</label><input id="pjd_signed" type="file" accept="application/pdf,image/*"></div>` : ''}
+      <div class="pj-grid3">
+        <div class="pf g1"><label for="pjd_doc_type">نوع الوثيقة</label><select id="pjd_doc_type">${PRJ_DOC_TYPES.map(([k,l])=>`<option value="${k}" ${d.doc_type===k?'selected':''}>${l}</option>`).join('')}</select></div>
+        <div class="pf g1"><label for="pjd_doc_date">تاريخ الوثيقة</label><input id="pjd_doc_date" type="date" value="${escH(d.doc_date||'')}"></div>
+        <div class="pf g1"><label for="pjd_client_id">العميل</label><select id="pjd_client_id" ${lock ? 'disabled title="العميل مرتبط بالمشروع ولا يتغير بعد فتحه"' : ''} data-on-change="prjClientPick" data-on-change-args="${qa(['doc', QA.v])}"><option value="">— اختر العميل —</option><option value="__new">+ عميل جديد…</option>${clients.map(({c,depth})=>`<option value="${escH(c.id)}" ${d.client_id===c.id?'selected':''}>${depth?'— ':''}${escH(c.name)}</option>`).join('')}</select></div>
+        <div class="pf g2"><label for="pjd_title">العنوان</label><input id="pjd_title" type="text" value="${escH(d.title||'')}" placeholder="مثال: إدارة حسابات التواصل — الوقف الكبير"></div>
+        <div class="pf g1"><label for="pjd_contract_id">المرجع (العقد أو الملحق)</label><select id="pjd_contract_id">${prjContractOpts(d.client_id, d.contract_id)}</select></div>
+        <div class="pf g2"><label for="pjd_notes">ملاحظات</label><input id="pjd_notes" type="text" value="${escH(d.notes||'')}" placeholder="اختياري"></div>
+        <div class="pf g1"><label for="pjd_file">ملف الوثيقة${d.file_path ? ' (اتركه للإبقاء على الحالي)' : ''}</label><input id="pjd_file" type="file" accept="application/pdf,image/*"></div>
+        ${lock ? `<div class="pf g1 g-end"><label for="pjd_signed">النسخة الموقّعة${d.signed_path ? ' (اتركه للإبقاء على الحالية)' : ''}</label><input id="pjd_signed" type="file" accept="application/pdf,image/*"></div>` : ''}
       </div>
     </div>
     ${lock ? `<div class="pj-sec pj-locked"><div class="pj-sec-h">القيمة والدفع <small>للقراءة — صارت للمشروع بعد فتحه، وتُعدَّل من «2 · المبالغ والصرف»</small></div>

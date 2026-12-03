@@ -3815,6 +3815,16 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #app .pj-inst-v span{font-weight:600;}
   #app .pj-inst-v b.num{text-align:right;direction:rtl;font-variant-numeric:tabular-nums;}
   #app .pjs-inst{margin:10px 0;}
+  /* (1.67.2) حقول الوثيقة: شبكة ثلاثة أعمدة متساوية، كل حقل على حافة الذي فوقه؛ وفي الهاتف عمودان */
+  #app .pj-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;}
+  #app .pj-grid3 .pf{margin:0;min-width:0;} #app .pj-grid3 .pf label{display:block;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #app .pj-grid3 .pf > input,#app .pj-grid3 .pf > select{width:100%;}
+  #app .pj-grid3 .g2{grid-column:span 2;} #app .pj-grid3 .g-end{grid-column:3;}
+  @media (max-width:699px){
+    #app .pj-grid3{grid-template-columns:repeat(2,minmax(0,1fr));}
+    #app .pj-grid3 .g2,#app .pj-grid3 .pf:has(#pjd_client_id),#app .pj-grid3 .pf:has(#pjd_contract_id),#app .pj-grid3 .pf:has(#pjd_file){grid-column:1 / -1;}
+    #app .pj-grid3 .g-end{grid-column:1 / -1;}
+  }
   #app .pj-inst-box{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px;}
   #app .pj-inst-box .btn{width:150px;}
   /* (1.49.0) النسخ من طلب سابق */
