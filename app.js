@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.67.2', APP_VERSION_DATE = '2026-12-03';
+const APP_VERSION = '1.68.0', APP_VERSION_DATE = '2026-12-03';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -624,7 +624,7 @@ function mapRequestRow(r){
     beneficiaries:(r.request_beneficiaries||[]).slice().sort((a,b)=>(Number(a.id)||0)-(Number(b.id)||0)).map(b=>({
       name:b.name, nameEn:b.name_en||'', iban:b.iban||'', civilId:b.national_id||'', statement:b.statement||'', notes:b.notes||'',
       amount:Number(b.amount), deduction:Number(b.deduction||0), deductionNote:b.deduction_note||'',
-      extra:Number(b.extra||0), extraNote:b.extra_note||'', contractId:b.contract_id||null, supplierId:b.supplier_id||null
+      extra:Number(b.extra||0), extraNote:b.extra_note||'', contractId:b.contract_id||null, supplierId:b.supplier_id||null, budgetItemId:b.budget_item_id||null
     })),
     history:(r.request_history||[]).slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(h=>({
       step:h.step, actor:h.actor, userId:h.user_id, action:h.action, note:h.note||'', time:h.time, signatureOverride:h.signature_override||'', createdAt:h.created_at, impersonatedBy:h.impersonated_by||null
@@ -4122,9 +4122,10 @@ function duplicateFromRequest(id){
     reason: req.reason, detailedReason: req.detailedReason||'', salutationText: req.salutationText||'', referenceText: req.referenceText||'', number: null, isRecurring: !!req.isRecurring,
     beneficiaries: req.beneficiaries.map(b=>({contractId:b.contractId||null, supplierId:b.supplierId||null,
       name:b.name, nameEn:b.nameEn, iban:b.iban, civilId:b.civilId, statement:b.statement, notes:b.notes,
-      amount:b.amount, deduction:b.deduction, deductionNote:b.deductionNote, extra:b.extra||0, extraNote:b.extraNote,
+      amount:b.amount, deduction:b.deduction, deductionNote:b.deductionNote, extra:b.extra||0, extraNote:b.extraNote, budgetItemId:b.budgetItemId||null,
       idFileName:'', idFileData:'', bankFileName:'', bankFileData:'', isNew:false
-    }))
+    })),
+    budgetItemId: req.budgetItemId || '', multiItem: reqIsMulti(req)
   };
   state.view='newRequest';
   showToast('تم تعبئة الطلب — راجع البيانات قبل الإرسال', 'success');
@@ -4173,10 +4174,10 @@ function renderDuplicateList(app){
   const base = dupBase(), rec = base.filter(r=>r.isRecurring), fin = isFinanceUser();
   let list = mode==='recurring' ? rec : base;
   if(f.type) list = list.filter(r=>nrTypeOfReq(r)===f.type);
-  if(f.item) list = list.filter(r=>(r.budgetItemId||'')===f.item);
+  if(f.item) list = list.filter(r=>reqTouchesItem(r, f.item));
   if(f.q) list = list.filter(r=>arHas([r.number, r.reason, r.createdBy].concat((r.beneficiaries||[]).map(b=>b.name)), f.q));
   list = list.slice().sort((a,b)=>reqPaidIso(b).localeCompare(reqPaidIso(a)));
-  const items = [...new Set((mode==='recurring' ? rec : base).map(r=>r.budgetItemId).filter(Boolean))].map(id=>(state.budgetItems||[]).find(b=>b.id===id)).filter(Boolean).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  const items = [...new Set((mode==='recurring' ? rec : base).flatMap(r=>reqItemShares(r).map(x=>x.itemId)).filter(Boolean))].map(id=>(state.budgetItems||[]).find(b=>b.id===id)).filter(Boolean).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
   const types = [...new Set(base.map(nrTypeOfReq))];
   const tab = (m, label, n, ico) => fbtn('', label, n, mode===m, [["dupTab",[m]]], false, ico);
   const benTxt = r => { const n = (r.beneficiaries||[]).map(b=>b.name).filter(Boolean); return n.length ? escH(n.slice(0,2).join('، ')) + (n.length>2 ? ` <small class="dup-more">+${n.length-2}</small>` : '') : '—'; };
@@ -4184,7 +4185,7 @@ function renderDuplicateList(app){
     return `<tr data-date="${escH(pd)}">
       <td data-label="رقم الطلب" class="dup-no"><bdi>${escH(r.number||'—')}</bdi><div class="dup-sub">صُرف ${pd ? dmyStr(pd) : '—'}</div></td>
       <td data-label="الموضوع" class="dup-subj"><b>${escH(r.reason||'')}</b>${r.isRecurring ? ' <span class="dup-tag dup-rec">متكرر</span>' : ''}${t!=='normal' ? ` <span class="dup-tag">${escH(NR_TYPES[t].t.replace('طلب ',''))}</span>` : ''}<div class="dup-sub">${benTxt(r)}${fin && r.createdById!==state.user.id ? ' · أنشأه ' + escH(r.createdBy||'') : ''}</div></td>
-      <td data-label="البند"${it ? '' : ' class="dup-noitem"'}>${escH(it ? it.name : '—')}</td>
+      <td data-label="البند"${it ? '' : ' class="dup-noitem"'}>${escH(reqIsMulti(r) ? reqItemsNames(r).join('، ') : (it ? it.name : '—'))}</td>
       <td data-label="المبلغ" class="num dup-amt">${fmtKWDHtml(r.totalAmount)}</td>
       <td class="dup-acts"><div class="dup-acts-w"><button type="button" class="btn btn-primary btn-sm" data-on-click="duplicateFromRequest" data-on-click-args="${qa([''+r.id])}" title="يفتح طلباً جديداً بنفس بياناته لتراجعها قبل الإرسال">نسخ</button><button type="button" class="btn btn-ghost btn-sm dup-view" data-on-click="openRequest" data-on-click-args="${qa([''+r.id])}" title="عرض الطلب الأصلي" aria-label="عرض الطلب الأصلي">${qi('eye')}</button></div></td>
     </tr>`; }).join('');
@@ -4215,6 +4216,7 @@ function editRequest(id){
     budgetItemId: req.budgetItemId || UNSPECIFIED_BUDGET,
     isRecurring: !!req.isRecurring,
     requestType: nrTypeOfReq(req),
+    multiItem: reqIsMulti(req),
     beneficiaries: req.beneficiaries.map(b=>({...b, idFileName:'', idFileData:'', bankFileName:'', bankFileData:''}))
   };
   state.view='newRequest';
@@ -4386,7 +4388,11 @@ function syncDraftFromDOM(){
     const extraNoteEl = b.querySelector('.b-extraNote');
     if(extraEl) item.extra = extraEl.value;
     if(extraNoteEl) item.extraNote = extraNoteEl.value;
+    const itEl = b.querySelector('.b-item');
+    if(itEl) item.budgetItemId = itEl.value || null;
   });
+  const miEl = document.getElementById('multiItemCheck');
+  if(miEl) state.draft.multiItem = miEl.checked;
 }
 
 function isKnownBeneficiary(name){
@@ -4459,6 +4465,24 @@ async function postTransaction(tx){
 }
 
 // هل لهذا المستند حركة مسجَّلة أصلاً؟ يمنع ازدواج القيد لو تكرّر الاستدعاء
+// (1.68.0) الطلب متعدد البنود: لكل سطر بنده، والفارغ على بند الطلب. حصص الطلب على البنود تُحسب من صافي السطور
+function beneNet(b){ return Math.max(0, (Number(b.amount)||0) - (Number(b.deduction)||0) + (Number(b.extra)||0)); }
+function reqIsMulti(r){ return !!r && (r.beneficiaries||[]).some(b=>b.budgetItemId); }
+function reqItemShares(r){
+  if(!r) return [];
+  if(!reqIsMulti(r)) return [{itemId:r.budgetItemId||null, amount:Number(r.totalAmount)||0}];
+  const m = new Map();
+  (r.beneficiaries||[]).forEach(b=>{ const k = b.budgetItemId || r.budgetItemId || null; m.set(k, (m.get(k)||0) + beneNet(b)); });
+  return [...m.entries()].map(([itemId, amount])=>({itemId, amount:Math.round(amount*1000)/1000}));
+}
+function reqAmountOn(r, itemId){ return Math.round(reqItemShares(r).filter(x=>x.itemId===itemId).reduce((t,x)=>t+x.amount,0)*1000)/1000; }
+function reqTouchesItem(r, itemId){ return reqItemShares(r).some(x=>x.itemId===itemId); }
+function reqItemsNames(r){ return reqItemShares(r).map(x=>((state.budgetItems||[]).find(b=>b.id===x.itemId)||{}).name || 'غير محدد'); }
+// قيد صرف حيّ (غير معكوس) لبند بعينه من الطلب
+function hasLiveReqTxForItem(reqId, itemId){
+  const T = state.transactions||[];
+  return T.some(t=>t.sourceType==='request' && t.sourceId===reqId && !t.reversesId && !t.refundOfId && (t.budgetItemId||null)===(itemId||null) && !T.some(z=>z.reversesId===t.id));
+}
 function hasTransactionFor(sourceType, sourceId){
   return (state.transactions||[]).some(t=>t.sourceType===sourceType && t.sourceId===sourceId && !t.reversesId);
 }
@@ -4506,11 +4530,11 @@ function computeBudgetItemFigures(itemId){
   const reversed = txs.filter(t=>t.direction==='in' && t.reversesId).reduce((s,t)=>s+t.amount,0);
   const spent    = out - reversed;
 
-  const live = (state.requests||[]).filter(r=>r.budgetItemId===itemId && !r.isCancelled && r.status!=='rejected' && !r.awaitingOwner);
+  const live = (state.requests||[]).filter(r=>reqTouchesItem(r, itemId) && !r.isCancelled && r.status!=='rejected' && !r.awaitingOwner);
   let committed = live.filter(r=>COMMITTED_STATUSES.includes(r.status))
-                        .reduce((s,r)=>s+(Number(r.totalAmount)||0),0);
+                        .reduce((s,r)=>s+reqAmountOn(r, itemId),0);
   let pending   = live.filter(r=>isPendingDecisionStatus(r.status))
-                        .reduce((s,r)=>s+(Number(r.totalAmount)||0),0);
+                        .reduce((s,r)=>s+reqAmountOn(r, itemId),0);
   // غير المالية لا يرى كل طلبات الشركة؛ المجاميع تأتيه من الخادم (أرقام فقط) فلا يظهر له متاح أكبر من الحقيقي
   const srv = !isFinanceUser() && state.budgetSums ? state.budgetSums[itemId] : null;
   if(!isFinanceUser() && state.budgetSums){ committed = Math.max(committed, srv ? srv.committed : 0); pending = Math.max(pending, srv ? srv.pending : 0); }
@@ -4545,9 +4569,9 @@ function computeBudgetItemBalanceExcluding(itemId, reqId){
   const f = computeBudgetItemFigures(itemId);
   if(!f) return null;
   const r = (state.requests||[]).find(x=>x.id===reqId);
-  const own = (r && r.budgetItemId===itemId && !r.isCancelled && r.status!=='rejected'
+  const own = (r && reqTouchesItem(r, itemId) && !r.isCancelled && r.status!=='rejected'
                && (isPendingDecisionStatus(r.status) || COMMITTED_STATUSES.includes(r.status)))
-            ? (Number(r.totalAmount)||0) : 0;
+            ? reqAmountOn(r, itemId) : 0;
   return f.available + own;
 }
 
@@ -4585,6 +4609,16 @@ function computeBudgetItemStats(itemId, includeChildren){
            net: rev-profit };
 }
 
+// (1.68.0) الطلب متعدد البنود: للطلب العادي فقط بمساره العادي (لا طلبات المراكز ولا الرواتب ولا التحويل لمشروع/مركز)
+function nrMultiOk(d){ return !!d && !nrBookMode(d) && (d.requestType||'normal')==='normal' && (d.amountRoute||'normal')==='normal'; }
+function nrItemOpts(sel){ return (state.budgetItems||[]).filter(b=>b.company_id===state.currentCompanyId && b.is_active!==false)
+  .map(b=>`<option value="${b.id}"${sel===b.id?' selected':''}>${BUDGET_TYPE_ICONS[b.type]||''} ${escH(b.name)}</option>`).join(''); }
+function nrMultiToggle(){ syncDraftFromDOM(); const d = state.draft; if(!d) return;
+  if(d.multiItem){ const main = d.budgetItemId && d.budgetItemId!==UNSPECIFIED_BUDGET ? d.budgetItemId : '';
+    if(!main){ d.multiItem = false; fieldErr('#budgetItemSelect','اختر البند الرئيسي أولاً، ثم فعّل «الفواتير على أكثر من بند»'); render(); return; }
+    (d.beneficiaries||[]).forEach(b=>{ if(!b.budgetItemId) b.budgetItemId = main; }); }
+  else (d.beneficiaries||[]).forEach(b=>{ b.budgetItemId = null; });
+  render(); }
 function onBudgetItemSelectChange(){
   syncDraftFromDOM();
   showBudgetBalance();
@@ -4761,6 +4795,17 @@ function updateTotalPreview(){
   if(wordsEl) wordsEl.textContent = total>0 ? amountToArabicWords(total) : '';
   const stickyEl = document.getElementById('stickyTotalPreview');
   if(stickyEl) stickyEl.innerHTML = fmtKWDHtml(total) + ' د.ك';
+  // (1.68.0) الطلب متعدد البنود: مجموع كل بند تحت الإجمالي
+  const splitEl = document.getElementById('itemSplitPreview');
+  if(splitEl){
+    const m = new Map();
+    document.querySelectorAll('.beneficiary-block').forEach(b=>{
+      const it = (b.querySelector('.b-item')||{}).value || '';
+      const v = n => parseFloat((b.querySelector(n)||{}).value) || 0;
+      m.set(it, (m.get(it)||0) + Math.max(v('.b-amount') - v('.b-deduction') + v('.b-extra'), 0));
+    });
+    splitEl.innerHTML = '<div class="item-split-h">التوزيع على البنود</div>' + [...m.entries()].map(([it, amt])=>`<div class="item-split-r"><span>${escH(((state.budgetItems||[]).find(x=>x.id===it)||{}).name || 'غير محدد')}</span><b class="num">${fmtKWDHtml(Math.round(amt*1000)/1000)}</b></div>`).join('');
+  }
 
   const isFastTrackEligible = center && center.minThreshold!=null && total>0 && total <= center.minThreshold;
   const totalPreviewEl = document.getElementById('totalPreview');
@@ -5001,6 +5046,9 @@ async function submitDraftInner(){
   const rawBudget = staffReq ? UNSPECIFIED_BUDGET : (d.budgetItemId || '');
   if(!rawBudget){ fieldErr('#budgetItemSelect', 'الرجاء اختيار بند الميزانية، أو «بند غير محدد» إن لم يناسبك أيٌّ منها'); return; }
   const budgetItemId = (rawBudget === UNSPECIFIED_BUDGET) ? null : rawBudget;
+  // (1.68.0) الفواتير على أكثر من بند: لكل سطر بنده (الافتراضي بند الطلب)
+  const multi = !!d.multiItem && nrMultiOk(d);
+  if(multi && !budgetItemId){ fieldErr('#budgetItemSelect', 'الطلب متعدد البنود يحتاج بنداً رئيسياً محدداً، لا «بند غير محدد»'); return; }
   const beneficiaries = [];
   let hasInvalidAmount = false;
   let missingStatement = false;
@@ -5028,10 +5076,12 @@ async function submitDraftInner(){
       _idFileName: b.idFileName||'', _idFileData: b.idFileData||'',
       _bankFileName: b.bankFileName||'', _bankFileData: b.bankFileData||'',
       contractId: nrIsWc(d.requestType) ? ((nrWcMatch(b)||{}).id || null) : null,
-      supplierId: ((d.requestType||'normal')==='normal' && b.supplierId) ? b.supplierId : null
+      supplierId: ((d.requestType||'normal')==='normal' && b.supplierId) ? b.supplierId : null,
+      budgetItemId: multi ? (b.budgetItemId || budgetItemId) : null
     });
   });
   if(beneficiaries.length===0){ fieldErr(document.querySelector('#beneficiaryList .b-name'), 'الرجاء إدخال بيانات مستفيد واحد على الأقل'); return; }
+  if(multi && beneficiaries.every(b=>b.budgetItemId===budgetItemId)) beneficiaries.forEach(b=>{ b.budgetItemId = null; });
   if(hasInvalidAmount){ fieldErr(benBlock(badAmtAt).querySelector('.b-amount'), 'الرجاء إدخال مبلغ صحيح لكل مستفيد (المستفيد رقم '+(badAmtAt+1)+')'); return; }
   if(badDeduction){ fieldErr(benBlock(badDedAt).querySelector(badDedCls), 'قيمة الخصم أو الإضافي غير صحيحة (لا سالب، والخصم لا يتجاوز المبلغ) — المستفيد رقم '+(badDedAt+1)); return; }
   if(missingStatement){ fieldErr(benBlock(noStmtAt).querySelector('.b-statement'), 'حقل البيان إلزامي لكل مستفيد (المستفيد رقم '+(noStmtAt+1)+')'); return; }
@@ -5099,7 +5149,7 @@ async function submitDraftInner(){
   if(state.editingReqId && ATT_REQ_QUEUE.length) await attFlushReqQueue(state.editingReqId);
 
   const total = Math.round(beneficiaries.reduce((s,b)=>s + Math.max(b.amount - b.deduction + (b.extra||0), 0), 0)*1000)/1000;
-  const beneRows = beneficiaries.map(b=>({name:b.name, name_en:b.nameEn, iban:b.iban, national_id:b.civilId, statement:b.statement, notes:b.notes, amount:b.amount, deduction:b.deduction, deduction_note:b.deductionNote, extra:b.extra||0, extra_note:b.extraNote, contract_id:b.contractId||null, supplier_id:b.supplierId||null}));
+  const beneRows = beneficiaries.map(b=>({name:b.name, name_en:b.nameEn, iban:b.iban, national_id:b.civilId, statement:b.statement, notes:b.notes, amount:b.amount, deduction:b.deduction, deduction_note:b.deductionNote, extra:b.extra||0, extra_note:b.extraNote, contract_id:b.contractId||null, supplier_id:b.supplierId||null, budget_item_id:b.budgetItemId||null}));
 
   if(state.editingReqId){
     await applyRequestEdit({reqId: state.editingReqId, reasonInput, detailedReasonInput, budgetItemId, beneficiaries, beneRows, total, requestNotes, identityDiffs, isRecurring: !!d.isRecurring, salutationText: d.salutationText||'', referenceText: d.referenceText||''});
@@ -5151,17 +5201,22 @@ async function createNewRequest(o){
   const dupCheck = await dupWarningConfirm(beneficiaries, state.currentCompanyId, null);
   if(!dupCheck.proceed) return false;
   // تحذير تجاوز الرصيد عند الإرسال
-  if(budgetItemId){
-    const submitBal = computeBudgetItemBalance(budgetItemId);
-    if(submitBal != null && total > submitBal){
-      const bi = (state.budgetItems||[]).find(b=>b.id===budgetItemId);
+  // (1.68.0) فحص الرصيد لكل بند في الطلب (متعدد البنود: كل بند بحصته)
+  const _shares = (()=>{ if(!beneficiaries.some(b=>b.budgetItemId)) return budgetItemId ? [{itemId:budgetItemId, amount:total}] : [];
+    const m = new Map(); beneficiaries.forEach(b=>{ const k = b.budgetItemId || budgetItemId; m.set(k, (m.get(k)||0) + Math.max(b.amount - b.deduction + (b.extra||0), 0)); });
+    return [...m.entries()].filter(([k])=>k).map(([itemId, amount])=>({itemId, amount:Math.round(amount*1000)/1000})); })();
+  state._pendingOverrunLogs = [];
+  for(const sh of _shares){
+    const submitBal = computeBudgetItemBalance(sh.itemId);
+    if(submitBal != null && sh.amount > submitBal){
+      const bi = (state.budgetItems||[]).find(b=>b.id===sh.itemId);
       const biName = bi ? bi.name : '';
-      const f = computeBudgetItemFigures(budgetItemId) || {revenue:0,profit:0,spent:0,committed:0,pending:0};
+      const f = computeBudgetItemFigures(sh.itemId) || {revenue:0,profit:0,spent:0,committed:0,pending:0};
       const line = (lbl,v)=> v>0 ? `\n  ${lbl}: ${v.toFixed(3)}` : '';
       const confirmed = confirm(
         `⚠️ تجاوز رصيد الميزانية\n\n`
       + `البند: ${biName}\n`
-      + `المبلغ المطلوب: ${total.toFixed(3)} د.ك\n`
+      + `المبلغ المطلوب${_shares.length>1 ? ' من هذا البند' : ''}: ${sh.amount.toFixed(3)} د.ك\n`
       + `المتاح: ${submitBal.toFixed(3)} د.ك\n\n`
       + `وأين ذهب الرصيد:`
       + line('الإيراد', f.revenue)
@@ -5170,9 +5225,9 @@ async function createNewRequest(o){
       + line('− مرتبط (اعتُمد ولم يُدفع)', f.committed)
       + line('− قيد الطلب (قد يُرفض فيعود)', f.pending)
       + `\n\nالطلب سيُرسل ويُسجَّل التجاوز. هل تريد الاستمرار؟`);
-      if(!confirmed) return false;
+      if(!confirmed){ state._pendingOverrunLogs = []; return false; }
       // سيُسجَّل التجاوز بعد حفظ الطلب (بعد معرفة الـ id)
-      state._pendingOverrunLog = { budgetItemId, stage:'submit', requestedAmount: total, availableBalance: submitBal };
+      state._pendingOverrunLogs.push({ budgetItemId: sh.itemId, stage:'submit', requestedAmount: sh.amount, availableBalance: submitBal });
     }
   }
 
@@ -5263,10 +5318,9 @@ async function createNewRequest(o){
   if(ATT_REQ_QUEUE.length) await attFlushReqQueue(req.id);
   if(!isCustody) clearDraftStorage();
   // تسجيل تجاوز الرصيد إن وُجد
-  if(state._pendingOverrunLog){
-    const ol = state._pendingOverrunLog;
-    logBudgetOverrun(req.id, ol.budgetItemId, ol.stage, ol.requestedAmount, ol.availableBalance);
-    state._pendingOverrunLog = null;
+  if((state._pendingOverrunLogs||[]).length){
+    state._pendingOverrunLogs.forEach(ol=>logBudgetOverrun(req.id, ol.budgetItemId, ol.stage, ol.requestedAmount, ol.availableBalance));
+    state._pendingOverrunLogs = [];
   }
   if(obUser){
     // (1.51.0) نيابةً: يبقى «بانتظار الإرسال» حتى يرسله صاحبه أو مدير النظام
@@ -5634,26 +5688,30 @@ function canActOn(req){
 async function approve(req){
   // تحذير تجاوز رصيد الميزانية عند الاعتماد
   if(req.budgetItemId && req.status==='pending_decision'){
-    // المتاح بعد استبعاد هذا الطلب نفسه، وإلا خُصم مرتين وجاء التحذير كاذباً
-    const approveBal = computeBudgetItemBalanceExcluding(req.budgetItemId, req.id);
-    if(approveBal != null && (Number(req.totalAmount)||0) > approveBal){
-      const bi = (state.budgetItems||[]).find(b=>b.id===req.budgetItemId);
-      const biName = bi ? bi.name : '';
-      const f = computeBudgetItemFigures(req.budgetItemId) || {spent:0,committed:0,pending:0};
-      const other = Math.max(0, f.pending - (Number(req.totalAmount)||0));
-      const confirmed = confirm(
-        `⚠️ تنبيه: رصيد البند غير كافٍ\n\n`
-      + `البند: ${biName}\n`
-      + `مبلغ الطلب: ${(Number(req.totalAmount)||0).toFixed(3)} د.ك\n`
-      + `المتاح قبل هذا الطلب: ${approveBal.toFixed(3)} د.ك\n\n`
-      + `وما استهلك الرصيد:\n`
-      + `  مصروف فعلاً: ${f.spent.toFixed(3)}\n`
-      + `  مرتبط: ${f.committed.toFixed(3)}\n`
-      + `  طلبات أخرى قيد القرار: ${other.toFixed(3)}\n\n`
-      + `الاعتماد لن يُمنع، وسيُسجَّل التجاوز باسمك. هل تريد الاستمرار؟`);
-      if(!confirmed) return;
-      logBudgetOverrun(req.id, req.budgetItemId, 'approve', Number(req.totalAmount)||0, approveBal);
+    // (1.68.0) لكل بند في الطلب بحصته. المتاح بعد استبعاد هذا الطلب نفسه، وإلا خُصم مرتين وجاء التحذير كاذباً
+    const _logs = [];
+    for(const sh of reqItemShares(req).filter(x=>x.itemId)){
+      const approveBal = computeBudgetItemBalanceExcluding(sh.itemId, req.id);
+      if(approveBal != null && sh.amount > approveBal){
+        const bi = (state.budgetItems||[]).find(b=>b.id===sh.itemId);
+        const biName = bi ? bi.name : '';
+        const f = computeBudgetItemFigures(sh.itemId) || {spent:0,committed:0,pending:0};
+        const other = Math.max(0, f.pending - sh.amount);
+        const confirmed = confirm(
+          `⚠️ تنبيه: رصيد البند غير كافٍ\n\n`
+        + `البند: ${biName}\n`
+        + `مبلغ الطلب${reqIsMulti(req) ? ' من هذا البند' : ''}: ${sh.amount.toFixed(3)} د.ك\n`
+        + `المتاح قبل هذا الطلب: ${approveBal.toFixed(3)} د.ك\n\n`
+        + `وما استهلك الرصيد:\n`
+        + `  مصروف فعلاً: ${f.spent.toFixed(3)}\n`
+        + `  مرتبط: ${f.committed.toFixed(3)}\n`
+        + `  طلبات أخرى قيد القرار: ${other.toFixed(3)}\n\n`
+        + `الاعتماد لن يُمنع، وسيُسجَّل التجاوز باسمك. هل تريد الاستمرار؟`);
+        if(!confirmed) return;
+        _logs.push([sh.itemId, sh.amount, approveBal]);
+      }
     }
+    _logs.forEach(([it, amt, bal])=>logBudgetOverrun(req.id, it, 'approve', amt, bal));
   }
 
   const me = state.users.find(u=>u.id===state.user.id);
@@ -6118,7 +6176,7 @@ async function markDisbursed(req){
   }
   // الحركة تُسجَّل في الدفتر أولاً. فإن تعذّر تسجيلها لا يُعلَّم الطلب مصروفاً،
   // لئلا يخرج المال من الواقع ولا يظهر في الدفتر.
-  if(!hasTransactionFor('request', req.id)){
+  if(!reqIsMulti(req) && !hasTransactionFor('request', req.id)){
     const benes = req.beneficiaries || [];
     const who = benes.length === 0 ? '' : (benes.length === 1 ? benes[0].name : `${benes.length} مستفيدين`);
     const posted = await postTransaction({
@@ -6133,6 +6191,20 @@ async function markDisbursed(req){
       sourceId: req.id
     });
     if(!posted) return;   // الرسالة ظهرت من postTransaction
+  }
+  // (1.68.0) الطلب متعدد البنود: قيد لكل بند بحصته؛ ما سُجّل من قبل يُتخطّى، فإعادة المحاولة بعد خطأ تكمل الباقي فقط
+  if(reqIsMulti(req)){
+    for(const sh of reqItemShares(req).filter(x=>x.amount > 0)){
+      if(hasLiveReqTxForItem(req.id, sh.itemId)) continue;
+      const benes = (req.beneficiaries||[]).filter(b=>(b.budgetItemId || req.budgetItemId || null)===sh.itemId);
+      const names = [...new Set(benes.map(b=>b.name))];
+      const posted = await postTransaction({
+        companyId: req.companyId, centerId: req.centerId, direction: 'out', amount: sh.amount, budgetItemId: sh.itemId,
+        beneficiary: names.length === 1 ? names[0] : `${names.length} مستفيدين`,
+        description: `صرف الطلب ${req.number || ''} — ${req.reason||''}`.trim(), sourceType: 'request', sourceId: req.id
+      });
+      if(!posted) return;
+    }
   }
   const doneEntry = {step:req.status, actor: state.user.name, userId: state.user.id, action:'تم الصرف', note:'', time: fmtDate()};
   if(!(await setRequestStatus(req, 'completed'))){ render(); return; }
@@ -7473,7 +7545,7 @@ function renderLetterPages(req){
       <span class="doc-red" style="font-size:14px;font-weight:600;text-decoration:underline;">رقم الطلب: ${req.number ? `<bdi dir="${reqNoDir(req.companyId)==='en'?'ltr':'rtl'}">${escH(req.number)}</bdi>` : '— قيد المراجعة —'}</span>
     </div>
     <div class="doc-subject-bar" style="margin-top:4px;">${isCus ? 'طلب صرف عهدة' : (req.requestType==='payroll' ? 'طلب صرف رواتب' : req.requestType==='reward' ? 'طلب صرف مكافآت' : 'طلب صرف')} – <span>${escH(req.reason)}</span></div>
-    <div style="margin-top:4px;font-size:13px;">بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b></div>
+    <div style="margin-top:4px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
     ${isCus
       ? `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، يرجى التكرم بالموافقة على صرف عهدة مالية باسم <span class="doc-red">${escH(cusHolder)}</span> لغرض <span class="doc-red">${escH(req.detailedReason || req.reason)}</span>${cusDue ? `، على أن تُسوّى بالفواتير في موعد أقصاه <span class="doc-red">${fmtDateDMY(cusDue)}</span>` : ''}، وفق الجدول الآتي:</p>`
       : `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، ${referenceText} <span class="doc-red">${escH(req.detailedReason || req.reason)}</span> وفق الجدول الآتي:</p>`}`;
@@ -7483,6 +7555,7 @@ function renderLetterPages(req){
       <span style="font-size:13px;font-weight:600;">${amountToArabicWords(req.totalAmount)}</span>
       <span>الإجمالي: ${fmtKWDHtml(req.totalAmount)} د.ك</span>
     </div>
+    ${reqIsMulti(req) ? `<div class="doc-item-split"><span class="dis-h">التوزيع على البنود:</span>${reqItemShares(req).map(sh=>`<span class="dis-r">${escH(((state.budgetItems||[]).find(x=>x.id===sh.itemId)||{}).name || 'غير محدد')}: <b>${fmtKWDHtml(sh.amount)}</b></span>`).join('<span class="dis-sep">·</span>')}</div>` : ''}
     <p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>`;
   const signatureOverlay = renderSignatureArea(req);
 
@@ -15701,7 +15774,8 @@ function renderNewRequest(app){
           `<option value="${b.id}"${(d.budgetItemId===b.id)?' selected':''}>${BUDGET_TYPE_ICONS[b.type]||''} ${escH(b.name)}</option>`).join('')}
         <option value="${UNSPECIFIED_BUDGET}"${(d.budgetItemId===UNSPECIFIED_BUDGET)?' selected':''}>⚠️ بند غير محدد — يُستكمل قبل الصرف</option>
       </select></div>
-      <div id="budgetItemBalanceBox" style="display:none;"></div>`}
+      <div id="budgetItemBalanceBox" style="display:none;"></div>
+      ${nrMultiOk(d) ? `<label class="check-line nr-multi"><input id="multiItemCheck" type="checkbox" style="width:auto;" ${d.multiItem ? 'checked' : ''} data-on-change="nrMultiToggle"><span>الفواتير على أكثر من بند<small class="nr-rec-hint">يظهر حقل «البند» لكل مستفيد</small></span></label>` : ''}`}
       </div>
       <div class="nr-rec-row">
         <label class="check-line nr-rec"><input id="recurringCheck" type="checkbox" style="width:auto;" ${d.isRecurring ? 'checked' : ''}><span class="nr-rec-t">طلب متكرر مستقبلاً<small class="nr-rec-hint">مثل الرواتب الشهرية</small></span></label>
@@ -15749,6 +15823,7 @@ function renderNewRequest(app){
               </div>
               <div class="nr-f"><label>المبلغ <span class="nr-l2">(د.ك)</span></label>
                 <input class="b-amount" type="number" inputmode="decimal" value="${b.amount||''}" placeholder="0.000" data-on-input="updateTotalPreview"></div>
+              ${d.multiItem && nrMultiOk(d) ? `<div class="nr-f"><label>البند</label><select class="b-item" data-on-change="updateTotalPreview">${nrItemOpts(b.budgetItemId || (d.budgetItemId!==UNSPECIFIED_BUDGET ? d.budgetItemId : ''))}</select></div>` : ''}
               ${desk ? `<div class="nr-f"><label>ملاحظات (اختياري)</label>
                 <input class="b-notes" type="text" value="${escH(b.notes||'')}" placeholder="أي ملاحظة إضافية"></div>` : ''}
               <div class="nr-f nr-wide"><label>البيان <span style="color:var(--red);">*</span></label>
@@ -15816,6 +15891,7 @@ function renderNewRequest(app){
         <span id="totalPreviewWords" style="flex:1;text-align:center;font-size:var(--fs-hint);font-weight:600;color:#D8DEE6;overflow:hidden;"></span>
         <b id="totalPreview" style="font-size:var(--fs-h1);flex-shrink:0;">0.000 د.ك</b>
       </div>
+      ${d.multiItem && nrMultiOk(d) ? '<div id="itemSplitPreview" class="nr-wide item-split"></div>' : ''}
       <div id="amountLimitWarning" class="nr-wide" style="display:none;background:var(--amber-bg);color:var(--ink-text);border:1px solid var(--amber);border-radius:6px;padding:10px 14px;font-size:var(--fs-hint);margin-top:10px;"></div>
 
       <div class="nr-wide nr-route-notes">
@@ -15987,6 +16063,12 @@ function renderAppRequestView(req){
             <button class="btn btn-primary btn-sm" data-on-click="assignBudgetItem" data-on-click-args="${qa([(''+(req.id))])}">إسناد البند</button>
           </div>` : `<div style="font-size:12px;color:var(--muted);margin-top:8px;">الإسناد من صلاحية المحاسب أو المدير المالي أو مدير النظام.</div>`}
         </div>`;
+      }
+      if(reqIsMulti(req)){   // (1.68.0) متعدد البنود: سطر لكل بند بحصته ورصيده
+        return `<div class="req-items-multi"><span class="rim-h">📂 بنود الميزانية (الطلب على أكثر من بند):</span>${reqItemShares(req).map(sh=>{
+          const b = (state.budgetItems||[]).find(x=>x.id===sh.itemId), bal = sh.itemId ? computeBudgetItemBalance(sh.itemId) : null;
+          const col = bal==null ? 'var(--muted)' : bal>50 ? 'var(--green)' : bal>0 ? 'var(--amber)' : 'var(--red)';
+          return `<div class="rim-r"><span>${b ? (BUDGET_TYPE_ICONS[b.type]||'') + ' ' + escH(b.name) : 'غير محدد'}</span><b class="num">${fmtKWDHtml(sh.amount)}</b>${bal!=null ? `<span class="rim-bal" style="color:${col};">رصيد البند: ${fmtKWD(bal)}</span>` : '<span></span>'}</div>`; }).join('')}</div>`;
       }
       const bi = req.budgetItemId ? (state.budgetItems||[]).find(b=>b.id===req.budgetItemId) : null;
       if(!bi) return '';
@@ -19658,7 +19740,7 @@ function prjItemNote(itemId){
 // ---------- مرحلة التنفيذ: المنفذ، وأجزاء التنفيذ = طلبات الصرف على بند المشروع ----------
 const PRJ_EXEC_BY = {company:'الشركة', external:'جهة خارجية', both:'الشركة وجهة خارجية'};
 const PRJ_EXEC_ST = {not_started:'لم يبدأ', in_progress:'جارٍ', done:'اكتمل'};
-function prjReqs(p){ return p && p.budget_item_id ? (state.requests||[]).filter(r=>r.budgetItemId===p.budget_item_id && !r.isCancelled) : []; }
+function prjReqs(p){ return p && p.budget_item_id ? (state.requests||[]).filter(r=>reqTouchesItem(r, p.budget_item_id) && !r.isCancelled) : []; }
 // الحالة الفعلية: «لم يبدأ» تصير «جارٍ» تلقائياً عند أول طلب صرف على البند
 function prjExecSt(p){ const st = p.exec_status || 'not_started'; return st==='not_started' && prjReqs(p).length ? 'in_progress' : st; }
 // ---------- مسار مبلغ المشروع: عادي (طلبات صرف) أو تحويل لمركز (الصافي إلى دفتر المركز بعد نسبة الشركة) ----------
@@ -20903,12 +20985,12 @@ async function prjColSave(invId){
 // ---------- التنفيذ ----------
 function prjExecPanelHtml(p){
   const ed = canEditPrj() && p.status==='active', es = state.prj.execEdit===p.id, st = prjExecSt(p), reqs = prjReqs(p);
-  const live = reqs.filter(r=>r.status!=='rejected'), sum = cxR3(live.reduce((s,r)=>s+Number(r.totalAmount||0),0));
+  const live = reqs.filter(r=>r.status!=='rejected'), sum = cxR3(live.reduce((s,r)=>s+reqAmountOn(r, p.budget_item_id),0));
   const kv = (l, v) => `<div class="pj-kv2"><span>${l}</span><b>${v}</b></div>`;
   const rows = reqs.map(r=>{
     const bens = (r.beneficiaries||[]), stm = [...new Set(bens.map(b=>String(b.statement||'').trim()).filter(Boolean))].join('، ');
     return `<tr class="pj-row" data-on-click="openRequest" data-on-click-args="${qa([String(r.id)])}"><td data-label="الرقم"><bdi>${escH(r.number||'قيد المراجعة')}</bdi></td><td data-label="الطلب"><b>${escH(r.reason||'')}</b>${stm ? `<div class="pj-muted">${escH(stm)}</div>` : ''}</td>
-      <td data-label="المستفيد">${escH(bens.map(b=>b.name).filter(Boolean).slice(0,3).join('، ') + (bens.length>3 ? '…' : ''))}</td><td data-label="التاريخ">${cxDate(r.dateGreg)}</td><td data-label="المبلغ" class="num">${fmtKWDHtml(r.totalAmount)}</td><td data-label="الحالة">${statusBadge(r.status, r.isCancelled, false, false, false)}</td></tr>`;
+      <td data-label="المستفيد">${escH(bens.map(b=>b.name).filter(Boolean).slice(0,3).join('، ') + (bens.length>3 ? '…' : ''))}</td><td data-label="التاريخ">${cxDate(r.dateGreg)}</td><td data-label="المبلغ" class="num">${fmtKWDHtml(reqAmountOn(r, p.budget_item_id))}${reqIsMulti(r) ? `<div class="pj-muted">من ${fmtKWDHtml(r.totalAmount)}</div>` : ''}</td><td data-label="الحالة">${statusBadge(r.status, r.isCancelled, false, false, false)}</td></tr>`;
   }).join('');
   return `<div class="card cx-panel">
     <div class="cx-panel-h"><h2>4 · التنفيذ</h2><div class="cx-ph-tools">${prjFileBtn(p.exec_file_path, p.exec_file_name, 'عرض/عقد الجهة')}
@@ -22349,11 +22431,17 @@ async function bankExpRun(fmt){
   const head = ['رقم الطلب','اسم المستفيد (إنجليزي)','الاسم بالعربي','الآيبان','المبلغ','البيان'];
   const body = [];
   list.forEach(r=>{
+    // (1.68.0) المستفيد نفسه بأكثر من سطر في الطلب (نفس الآيبان): تحويل واحد بالمجموع، وبياناته مجموعة
+    const rows = [], byIban = new Map();
     (r.beneficiaries||[]).forEach(b=>{
       const net = Math.round((Number(b.amount||0) - Number(b.deduction||0) + Number(b.extra||0))*1000)/1000;
-      const nameEn = (b.nameEn||'').trim();
-      body.push([r.number||r.id, nameEn || '⚠ بلا اسم إنجليزي', b.name||'', b.iban||'', net, b.statement||r.reason||'']);
+      const nameEn = (b.nameEn||'').trim(), key = String(b.iban||'').replace(/\s+/g,'').toUpperCase();
+      const st = b.statement||r.reason||'';
+      if(key && byIban.has(key)){ const x = byIban.get(key); x[4] = Math.round((x[4] + net)*1000)/1000; if(st && !String(x[5]).split('، ').includes(st)) x[5] = x[5] ? x[5] + '، ' + st : st; return; }
+      const row = [r.number||r.id, nameEn || '⚠ بلا اسم إنجليزي', b.name||'', b.iban||'', net, st];
+      rows.push(row); if(key) byIban.set(key, row);
     });
+    body.push(...rows);
   });
   if(!body.length){ showToast('لا يوجد مستفيدون في الطلبات المحددة','error'); return; }
   await qyExportData(fmt, {title:'ملف تحويل البنك', period:'', company:qyCompanyName(), head, body, numIdx:new Set([4])});

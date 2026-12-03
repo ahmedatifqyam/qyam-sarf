@@ -3815,6 +3815,18 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #app .pj-inst-v span{font-weight:600;}
   #app .pj-inst-v b.num{text-align:right;direction:rtl;font-variant-numeric:tabular-nums;}
   #app .pjs-inst{margin:10px 0;}
+  /* (1.68.0) الطلب متعدد البنود: الخيار تحت البند، والتوزيع تحت الإجمالي، وبنود الطلب في صفحته وفي المطبوع */
+  #app .nr-multi{margin-top:8px;}
+  #app .item-split{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:8px 14px;display:grid;grid-template-columns:auto auto;justify-content:start;gap:4px 24px;}
+  #app .item-split .item-split-h{grid-column:1 / -1;font-weight:700;}
+  #app .item-split .item-split-r{display:contents;}
+  #app .item-split b.num,#app .req-items-multi b.num{text-align:right;direction:rtl;font-variant-numeric:tabular-nums;}
+  #app .req-items-multi{display:grid;grid-template-columns:auto auto 1fr;gap:6px 18px;align-items:center;padding:8px 14px;background:rgba(0,0,0,.03);border:1px solid var(--line);border-radius:8px;margin-bottom:12px;font-size:13px;}
+  #app .req-items-multi .rim-h{grid-column:1 / -1;font-weight:600;}
+  #app .req-items-multi .rim-r{display:contents;}
+  #app .req-items-multi .rim-bal{font-weight:700;justify-self:end;}
+  .doc-item-split{font-size:12px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:flex-start;}
+  .doc-item-split .dis-h{font-weight:700;} .doc-item-split .dis-sep{color:#999;}
   /* (1.67.2) حقول الوثيقة: شبكة ثلاثة أعمدة متساوية، كل حقل على حافة الذي فوقه؛ وفي الهاتف عمودان */
   #app .pj-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;}
   #app .pj-grid3 .pf{margin:0;min-width:0;} #app .pj-grid3 .pf label{display:block;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
