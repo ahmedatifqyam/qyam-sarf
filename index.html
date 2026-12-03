@@ -3802,6 +3802,19 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
     #app tr.pj-actrow .pj-acts-w .btn:not(.btn-ico){width:150px !important;min-width:150px !important;white-space:nowrap;}
   }
   #app .pj-next .btn.file-add{width:auto !important;min-width:150px;white-space:nowrap;}
+  /* (1.67.0) صف أزرار الفاتورة على سطح المكتب لا ينكسر أبداً: الأزرار النصية تنكمش قليلاً إن ضاق المكان، و«إلغاء»/«حذف نهائي» في أقصى اليسار */
+  @media (min-width:700px){
+    #app tr.pj-actrow .pj-acts-w{flex-wrap:nowrap !important;}
+    #app tr.pj-actrow .pj-acts-w .btn:not(.btn-ico){flex:0 1 150px !important;min-width:110px !important;width:150px !important;}
+  }
+  /* (1.67.0) أزرار الوثيقة: الأفعال من اليمين، والتعديل والحذف مربعان متجاوران في أقصى اليسار */
+  #app .cx-actions .pj-ed-grp{display:inline-flex;gap:8px;margin-inline-start:auto;align-items:center;}
+  /* (1.67.0) دفعات الوثيقة: كل دفعة في سطر، والمبالغ لليمين بعرض ثابت فيقع الفلس تحت الفلس */
+  #app .pj-inst-v{display:grid;grid-template-columns:auto auto;justify-content:start;gap:2px 16px;margin-top:4px;}
+  #app .pj-inst-v > div{display:contents;}
+  #app .pj-inst-v span{font-weight:600;}
+  #app .pj-inst-v b.num{text-align:right;direction:rtl;font-variant-numeric:tabular-nums;}
+  #app .pjs-inst{margin:10px 0;}
   /* (1.49.0) النسخ من طلب سابق */
   #app .dup-tabs{margin-bottom:12px;}
   #app .dup-tbl td{vertical-align:middle;}

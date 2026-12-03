@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.66.1', APP_VERSION_DATE = '2026-12-03';
+const APP_VERSION = '1.67.0', APP_VERSION_DATE = '2026-12-03';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -20308,9 +20308,9 @@ function prjPayHtml(d){
   const isum = cxR3(I.reduce((t,x)=>t + (Number(x.amount)||0), 0)), tot = prjDocAmount(d), diff = cxR3(tot - isum);
   return `<div class="pj-sec pj-pay" id="pjPayBox">
     <div class="pj-row">
-      <div class="pf w150"><label for="pjd_amount_kind">طريقة الدفع</label><select id="pjd_amount_kind" data-on-change="prjPayKind" data-on-change-args="${qa([QA.v])}">${Object.entries(PRJ_PAY).map(([v,l])=>`<option value="${v}" ${k===v?'selected':''}>${l}</option>`).join('')}</select></div>
-      <div class="pf w180"><label for="pjd_amount">${prjAmtLabel(d)}</label><input id="pjd_amount" type="text" inputmode="decimal" dir="ltr" value="${escH(String(nL ? prjLinesSum(d.lines).toFixed(3) : (d.amount??'')))}" placeholder="0.000" data-on-change="prjPayAmt" ${nL ? 'readonly title="تُحسب من البنود"' : ''}></div>
-      <div class="pf w160"><label for="pjd_start_date">بداية التنفيذ</label><input id="pjd_start_date" type="date" value="${escH(d.start_date||'')}"></div>
+      <div class="pf w130"><label for="pjd_amount_kind">طريقة الدفع</label><select id="pjd_amount_kind" data-on-change="prjPayKind" data-on-change-args="${qa([QA.v])}">${Object.entries(PRJ_PAY).map(([v,l])=>`<option value="${v}" ${k===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="pf w150"><label for="pjd_amount">${prjAmtLabel(d)}</label><input id="pjd_amount" type="text" inputmode="decimal" dir="ltr" value="${escH(String(nL ? prjLinesSum(d.lines).toFixed(3) : (d.amount??'')))}" placeholder="0.000" data-on-change="prjPayAmt" ${nL ? 'readonly title="تُحسب من البنود"' : ''}></div>
+      <div class="pf w150"><label for="pjd_start_date">بداية التنفيذ</label><input id="pjd_start_date" type="date" value="${escH(d.start_date||'')}"></div>
       ${per ? `<div class="pf w110"><label for="pjd_months">المدة (أشهر)</label><input id="pjd_months" type="number" min="1" inputmode="numeric" value="${escH(String(d.months||''))}" placeholder="—" ${d.open_ended?'disabled':''}></div>
       <div class="pf w170"><label>&nbsp;</label><label class="chk-card pj-chk"><input id="pjd_open_ended" type="checkbox" ${d.open_ended?'checked':''} data-on-change="prjOpenEnded" data-on-change-args="${qa([QA.c])}"><span>مفتوح بلا نهاية</span></label></div>`
       : `<div class="pf w130"><label for="pjd_inst_n">عدد الفواتير</label><select id="pjd_inst_n" data-on-change="prjInstCount" data-on-change-args="${qa([QA.v])}">${Array.from({length:12},(_,i)=>i+1).map(x=>`<option value="${x}" ${n===x?'selected':''}>${x===1 ? 'فاتورة واحدة' : x + ' فواتير'}</option>`).join('')}</select></div>
@@ -20320,7 +20320,7 @@ function prjPayHtml(d){
       <thead><tr><th>الدفعة</th><th>تاريخ الفاتورة</th><th>المبلغ</th><th></th></tr></thead><tbody>
       ${I.map((x,i)=>`<tr><td class="pji-n"><b>الدفعة ${i+1}</b></td>
         <td data-label="تاريخ الفاتورة"><input class="pjp-in" id="pji_d_${i}" type="date" value="${escH(x.date||'')}" data-on-change="prjInstEdit" data-on-change-args="${qa([i,'date',QA.v])}"></td>
-        <td data-label="المبلغ"><input class="pjp-in" id="pji_a_${i}" type="text" inputmode="decimal" dir="ltr" value="${escH(String(x.amount??''))}" data-on-change="prjInstEdit" data-on-change-args="${qa([i,'amount',QA.v])}"></td><td></td></tr>`).join('')}
+        <td data-label="المبلغ"><input class="pjp-in" id="pji_a_${i}" type="text" inputmode="decimal" dir="ltr" value="${escH(x.amount==='' || x.amount==null ? '' : cxR3(Number(x.amount)).toFixed(3))}" data-on-change="prjInstEdit" data-on-change-args="${qa([i,'amount',QA.v])}"></td><td></td></tr>`).join('')}
       <tr class="pjl-sum"><td><span class="tot-l">الإجمالي</span></td><td>${totWordsHtml(isum)}</td><td><b class="tot-big">${fmtKWDHtml(isum)}</b></td>
         <td class="pji-tools">${Math.abs(diff) > 0.0005 ? `<span class="pji-diff">${diff > 0 ? 'ينقص' : 'يزيد'} ${fmtKWDHtml(Math.abs(diff))} عن القيمة</span>` : ''}<button class="btn btn-ghost btn-sm" data-on-click="prjInstEqual">توزيع بالتساوي</button></td></tr>
     </tbody></table>` : ''}
@@ -20330,9 +20330,17 @@ function prjPayRefresh(quiet){ const d = state.prj.docForm, box = document.getEl
   box.outerHTML = prjPayHtml(d); if(!quiet){ tidyLite(); prjDraftSave(); } }
 function prjPayKind(v){ prjDocSync(); const d = state.prj.docForm; if(!d) return; d.amount_kind = v;
   if(PRJ_STEP[v]) d.installments = []; else d.open_ended = false; prjPayRefresh(); }
-function prjPayAmt(){ prjDocSync(); const d = state.prj.docForm; if(!d) return; if(prjInst(d).length > 1){ prjInstSpread(d, prjInst(d).length); prjPayRefresh(); } }
+function prjPayAmt(){ prjDocSync(); const d = state.prj.docForm; if(!d) return; if(prjInst(d).length > 1) prjPayRefresh(); }   // (1.67.0) لا توزيع تلقائي: يظهر الفرق فقط، والتوزيع بالزر
 function prjInstCount(v){ prjDocSync(); const d = state.prj.docForm; if(!d) return; const n = parseInt(v,10) || 1;
-  if(n <= 1) d.installments = []; else prjInstSpread(d, n); prjPayRefresh(); }
+  if(n <= 1){ d.installments = []; prjPayRefresh(); return; }
+  // (1.67.0) تغيير العدد يحفظ المكتوب: الزيادة تضيف دفعات تاريخها شهر بعد السابقة ومبلغها المتبقي من القيمة (إن وُجد)، والنقص يحذف من الآخر
+  const old = prjInst(d).slice(0, n);
+  if(!old.length){ prjInstSpread(d, n); prjPayRefresh(); return; }   // من «فاتورة واحدة» إلى دفعات: لا مكتوب يضيع، فيُقترح التوزيع
+  while(old.length < n){
+    const last = old[old.length-1] || {}, rest = cxR3(prjDocAmount(d) - old.reduce((t,x)=>t+(Number(x.amount)||0),0));
+    old.push({date: last.date ? prjAddMonths(last.date, 1) : prjAddMonths(d.start_date || d.doc_date, old.length), amount: rest > 0.0005 ? rest : ''});
+  }
+  d.installments = old; prjPayRefresh(); }
 function prjInstEqual(){ prjDocSync(); const d = state.prj.docForm; if(!d) return; prjInstSpread(d, prjInst(d).length); prjPayRefresh(); }
 function prjInstEdit(i, k, v){ prjDocSync(); const d = state.prj.docForm, x = d && prjInst(d)[i]; if(!x) return;
   x[k] = k==='amount' ? (String(v).trim()==='' ? '' : cxR3(cxN(v))) : v; prjPayRefresh(); }
@@ -20521,17 +20529,16 @@ function prjDocPanelHtml(d, p){
     ${(()=>{ const q = prjCreqOfDoc(d.id); return q ? `<div class="pj-creq pj-creq-in"><div class="pj-creq-h"><b>طلب العميل</b><span class="file-hint">${cxDate(q.req_date)} · ${escH(PRJ_CREQ_CH[q.channel]||'')}</span><span class="pj-creq-tools">${prjCreqFilesHtml(q)}${ed && !state.prj.creqForm ? `<button class="btn btn-ghost btn-sm pj-creq-ed" data-on-click="prjCreqEdit" data-on-click-args="${qa([q.id])}">تعديل</button>` : ''}</span></div><div class="pj-creq-d">${escH(q.description)}</div></div>` : ''; })()}
     <div class="pj-kvs">
       ${kv('النوع', escH(prjDocTypeName(d.doc_type)))}${kv('الرقم', `<bdi>${escH(d.doc_no)}</bdi>`)}${kv('التاريخ', cxDate(d.doc_date))}
-      ${kv('القيمة', fmtKWDHtml(d.amount) + (PRJ_EVERY[d.amount_kind] ? ' <small>' + PRJ_EVERY[d.amount_kind] + '</small>' : ''))}${kv('طريقة الدفع', escH(PRJ_PAY[d.amount_kind]||'مرة واحدة') + (prjInst(d).length>1 ? ' — ' + prjInst(d).map((x,i)=>'الدفعة ' + (i+1) + ': ' + cxDate(x.date) + ' ' + fmtKWDHtml(x.amount)).join('، ') : ''))}${kv('المدة', dur)}${kv('بداية التنفيذ', cxDate(d.start_date))}
+      ${kv('القيمة', fmtKWDHtml(d.amount) + (PRJ_EVERY[d.amount_kind] ? ' <small>' + PRJ_EVERY[d.amount_kind] + '</small>' : ''))}${kv('طريقة الدفع', escH(PRJ_PAY[d.amount_kind]||'مرة واحدة') + (prjInst(d).length>1 ? prjInstListHtml(d) : ''))}${kv('المدة', dur)}${kv('بداية التنفيذ', cxDate(d.start_date))}
       ${kv('المرجع', ref ? (ref.parent_id ? 'ملحق: ' : 'العقد: ') + escH(ref.title) : '—')}${d.decision_note ? kv('ملاحظة القرار', escH(d.decision_note)) : ''}
       ${d.notes ? kv('ملاحظات', escH(d.notes)) : ''}
     </div>
     ${prjLinesViewHtml(d)}
     ${d.status==='sent' && !state.prj.approve ? `<div class="cx-actions">
       ${fin ? `<button class="btn btn-primary btn-md" data-on-click="prjApproveOpen" data-on-click-args="${qa([d.id])}">اعتمد العميل — فتح المشروع</button>` : ''}
-      ${ed ? `<button class="btn btn-ghost btn-sm" data-on-click="prjEditDoc" data-on-click-args="${qa([d.id])}">تعديل</button>
-        <button class="btn btn-ghost btn-sm" data-on-click="prjDocDecide" data-on-click-args="${qa([d.id,'rejected'])}">رفضه العميل</button>
+      ${ed ? `<button class="btn btn-ghost btn-sm" data-on-click="prjDocDecide" data-on-click-args="${qa([d.id,'rejected'])}">رفضه العميل</button>
         <button class="btn btn-ghost btn-sm" data-on-click="prjDocDecide" data-on-click-args="${qa([d.id,'cancelled'])}">إلغاء الوثيقة</button>` : ''}
-      ${fin ? `<button class="btn btn-reject btn-sm" data-on-click="prjDocDelete" data-on-click-args="${qa([d.id])}">حذف</button>` : ''}
+      ${ed || fin ? `<span class="pj-ed-grp">${ed ? `<button class="btn btn-ghost btn-sm" data-on-click="prjEditDoc" data-on-click-args="${qa([d.id])}">تعديل</button>` : ''}${fin ? `<button class="btn btn-reject btn-sm" data-on-click="prjDocDelete" data-on-click-args="${qa([d.id])}">حذف</button>` : ''}</span>` : ''}
     </div>` : ''}
     ${['rejected','cancelled'].includes(d.status) && ed ? `<div class="cx-actions"><button class="btn btn-ghost btn-sm" data-on-click="prjDocDecide" data-on-click-args="${qa([d.id,'sent'])}">إعادة إلى «بانتظار رد العميل»</button></div>` : ''}
     ${state.prj.approve && state.prj.approve.docId===d.id ? prjApproveFormHtml(d) : ''}
@@ -20668,10 +20675,32 @@ function prjMoneyPanelHtml(p){
         <div class="f-lg"><label for="pjs_route">مسار المبلغ</label><select id="pjs_route"><option value="normal" ${p.amount_route!=='center'?'selected':''}>مشروع عادي — الصرف بطلبات صرف</option><option value="center" ${p.amount_route==='center'?'selected':''}>تحويل لمركز — الصافي لدفتر المركز</option></select></div>
         <div class="f-lg"><label for="pjs_center">المركز (للتحويل)</label><select id="pjs_center"><option value="">—</option>${prjCenters().map(c=>`<option value="${escH(c.id)}" ${p.route_center_id===c.id?'selected':''}>${escH(c.name)}</option>`).join('')}</select></div>
       </div>` : ''}
+      ${p.invoice_mode==='installments' && prjInst(p).length ? prjSetInstHtml(p) : ''}
       <p class="file-hint">تمديد المدة (مثلاً من شهرين إلى أربعة) يُكمل الفواتير الشهرية حتى آخرها؛ و«مفتوح» تستمر فواتيره حتى الإغلاق.</p>
       <div class="cx-actions"><button class="btn btn-primary btn-md" data-on-click="prjSetSave" data-on-click-args="${qa([p.id])}">حفظ</button><button class="btn btn-ghost btn-sm" data-on-click="prjSetEdit">إلغاء</button></div>
     </div>` : ''}
   </div>`;
+}
+// (1.67.0) جدول الدفعات بعد اعتماد العميل: التاريخ يُعدَّل دائماً، والمبلغ لدفعة لم تصدر لها فاتورة، والمجموع = قيمة المشروع
+function prjInstListHtml(d){ return '<div class="pj-inst-v">' + prjInst(d).map((x,i)=>`<div><span>الدفعة ${i+1} · ${cxDate(x.date)}</span><b class="num">${fmtKWDHtml(x.amount)}</b></div>`).join('') + '</div>'; }
+function prjSetInstHtml(p){
+  const I = prjInst(p), billed = new Set(prjInvs(p).filter(i=>!i.addendum_id).map(i=>i.period)), base = cxR3(Number(p.value||0));
+  return `<table class="exec-table pjl-tbl pji-tbl no-colrs pjs-inst"><colgroup><col style="width:110px"><col style="width:180px"><col style="width:180px"><col></colgroup>
+    <thead><tr><th>الدفعة</th><th>تاريخ الفاتورة</th><th>المبلغ</th><th></th></tr></thead><tbody>
+    ${I.map((x,i)=>{ const b = billed.has('n'+(i+1)); return `<tr><td class="pji-n"><b>الدفعة ${i+1}</b></td>
+      <td data-label="تاريخ الفاتورة"><input class="pjp-in" id="pjs_d_${i}" type="date" value="${escH(x.date||'')}"></td>
+      <td data-label="المبلغ"><input class="pjp-in" id="pjs_a_${i}" type="text" inputmode="decimal" dir="ltr" value="${escH(cxR3(Number(x.amount)||0).toFixed(3))}" ${b ? 'disabled title="صدرت فاتورتها، فلا يتغير مبلغها — عدّل الفاتورة نفسها"' : ''}></td>
+      <td>${b ? '<span class="file-hint">صدرت فاتورتها</span>' : ''}</td></tr>`; }).join('')}
+    <tr class="pjl-sum"><td><span class="tot-l">قيمة المشروع</span></td><td colspan="3"><b class="tot-big">${fmtKWDHtml(base)}</b> <span class="file-hint">مجموع الدفعات يجب أن يساويها</span></td></tr>
+  </tbody></table>`;
+}
+function prjSetInstRead(p){
+  const I = prjInst(p).map((x,i)=>({date:(document.getElementById('pjs_d_'+i)||{}).value || '', amount:cxR3(cxN((document.getElementById('pjs_a_'+i)||{}).value))}));
+  const bi = I.findIndex(x=>!x.date || !(x.amount > 0));
+  if(bi >= 0){ fieldErr(I[bi].date ? '#pjs_a_'+bi : '#pjs_d_'+bi, 'الدفعة ' + (bi+1) + ': اكتب تاريخها ومبلغها'); return null; }
+  const sum = cxR3(I.reduce((t,x)=>t+x.amount,0)), base = cxR3(Number(p.value||0));
+  if(Math.abs(sum - base) > 0.0005){ showToast('مجموع الدفعات ' + fmtKWDPlain(sum) + ' لا يساوي قيمة المشروع ' + fmtKWDPlain(base) + ' (' + (sum < base ? 'ينقص ' : 'يزيد ') + fmtKWDPlain(Math.abs(sum - base)) + ')','error'); return null; }
+  return I;
 }
 function prjSetEdit(){ state.prj.editSet = !state.prj.editSet; render(); }
 async function prjSetSave(id){
@@ -20683,6 +20712,7 @@ async function prjSetSave(id){
   if(g('route')){ row.amount_route = g('route').value==='center' ? 'center' : 'normal'; row.route_center_id = row.amount_route==='center' ? (g('center').value||null) : null;
     if(row.amount_route==='center' && !row.route_center_id){ fieldErr('#pjs_center','اختر المركز'); return; } }
   if(Number(p.monthly_amount)>0 && months) row.value = cxR3(Number(p.monthly_amount)*prjPeriodsCount(months, prjPerStep(p.invoice_mode)||1));
+  if(p.invoice_mode==='installments' && prjInst(p).length){ const I = prjSetInstRead(p); if(!I) return; row.installments = I; }
   const r = await db.from('projects').update(row).eq('id', id);
   if(!(await dbCheck(r,'حفظ إعدادات المشروع'))) return;
   showToast('حُفظت','success'); state.prj.editSet = false; await prjLoad();
