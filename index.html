@@ -3772,8 +3772,9 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #app .pj-lock{background:#f8fafc;border:1px solid var(--border);border-right:4px solid #64748b;border-radius:8px;padding:10px 12px;color:#1B2733;font-size:var(--fs-hint);margin-bottom:10px;}
   #app .pj-creq-h .pj-creq-tools{margin-inline-start:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;align-self:center;}
   #app .pj-creq-h .pj-creq-tools .btn{width:105px;height:40px;margin:0;}
-  /* (1.66.0) فواتير المشروع: «تعديل» بكلمته وإطار أزرق، و«حذف نهائي» بإطار أحمر كبقية أزرار الحذف */
-  #app tr.pj-actrow .btn.pj-inv-ed{border:1.5px solid var(--info) !important;color:var(--info) !important;background:var(--info-bg) !important;}
+  /* (1.66.1) كل أزرار التعديل والحذف مربعات برمز: التعديل قلم بإطار أزرق، والحذف سلة بإطار أحمر؛ «حذف نهائي» وحده بكلمته */
+  #app .btn.btn-ico-del{border:1.5px solid var(--red) !important;color:var(--red) !important;}
+  #app tr.pj-actrow .pj-acts-w .btn.btn-ico,#app .pj-creq-h .pj-creq-tools .btn.btn-ico{width:40px !important;min-width:40px !important;justify-self:start;}
   #app tr.pj-actrow .btn.pj-inv-del{border:1.5px solid var(--red) !important;color:var(--red) !important;}
   #app tr.pj-actrow .btn.pj-inv-del[disabled]{opacity:.5;cursor:not-allowed;}
   #app tr.pj-actrow.cat-off .btn{opacity:1;}

@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.66.0', APP_VERSION_DATE = '2026-12-03';
+const APP_VERSION = '1.66.1', APP_VERSION_DATE = '2026-12-03';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -8317,10 +8317,9 @@ function hideEmptyTopBars(){
 function iconActs(){
   const app = document.getElementById('app'); if(!app) return;
   app.querySelectorAll('.btn').forEach(b=>{
-    if(b.classList.contains('btn-ico') || b.hasAttribute('data-keep-txt') || b.closest('.modal-overlay,.mtab-sheet,.gfb-actions,[data-bar-actions]')) return;
-    if(!b.closest('.list-item,table,.tcards,.cus-li,.rec-li,.cx-rep-g,.cat-acts')) return;
+    if(b.classList.contains('btn-ico') || b.hasAttribute('data-keep-txt') || b.closest('.mtab-sheet,.gfb-actions,[data-bar-actions],.global-floating-bar')) return;   // (1.66.1) في كل مكان، عدا الشريط السفلي وقائمة الهاتف
     const t = (b.textContent||'').replace(/\s+/g,' ').trim();
-    const kind = /^حذف( نهائي| الصورة)?$/.test(t) ? 'del' : (t==='تعديل' ? 'edit' : '');
+    const kind = /^حذف( الصورة)?$/.test(t) ? 'del' : (t==='تعديل' ? 'edit' : '');
     if(!kind || !b.querySelector('svg')) return;
     b.classList.add('btn-ico', 'btn-ico-'+kind);
     b.setAttribute('aria-label', t);
@@ -20702,7 +20701,7 @@ function prjInvoicesPanelHtml(p){
       <tr class="pj-actrow${canc?' cat-off':''}"><td colspan="6"><div class="pj-acts-w">${i.invoice_path ? prjFileBtn(i.invoice_path, i.invoice_name, 'الفاتورة') : (!canc && ed ? fileAddBtn('رفع الفاتورة', 'prjInvEdit', [i.id], true) : '')}${prjFileBtn(i.receipt_path, i.receipt_name, 'علم الوصول')}
         ${!canc && !i.receipt_path && ed ? fileAddBtn('رفع علم الوصول', 'prjRcpOpen', [i.id], true) : ''}
         ${!canc && rem>0 && fin ? `<button class="btn btn-primary btn-sm" data-on-click="prjColOpen" data-on-click-args="${qa([i.id])}">تحصيل</button>` : ''}
-        ${!canc && ed && !state.prj.invForm ? `<button class="btn btn-ghost btn-sm pj-inv-ed" data-keep-txt data-on-click="prjInvEdit" data-on-click-args="${qa([i.id])}" title="تعديل التاريخ والرقم والمبلغ والدفعة والملفين">تعديل</button>` : ''}
+        ${!canc && ed && !state.prj.invForm ? `<button class="btn btn-ghost btn-sm" data-on-click="prjInvEdit" data-on-click-args="${qa([i.id])}" title="تعديل التاريخ والرقم والمبلغ والدفعة والملفين">تعديل</button>` : ''}
         ${!canc && col===0 && fin ? `<button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjInvCancel" data-on-click-args="${qa([i.id])}">إلغاء</button>` : ''}
         ${canc && fin ? `<button class="btn btn-ghost btn-sm" data-on-click="prjInvRestore" data-on-click-args="${qa([i.id])}" title="يرجع الفاتورة إلى حالتها قبل الإلغاء">إعادة</button>` : ''}
         ${canc && fin ? `<button class="btn btn-ghost btn-sm pj-act-x pj-inv-del" data-keep-txt ${isSysAdminUser() ? `data-on-click="prjInvDelete" data-on-click-args="${qa([i.id])}" title="يحذف الفاتورة الملغاة وملفاتها نهائياً"` : 'disabled title="الحذف النهائي لمدير النظام فقط"'}>حذف نهائي</button>` : ''}</div></td></tr>
