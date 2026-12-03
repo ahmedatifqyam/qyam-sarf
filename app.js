@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.67.0', APP_VERSION_DATE = '2026-12-03';
+const APP_VERSION = '1.67.1', APP_VERSION_DATE = '2026-12-03';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -20378,10 +20378,10 @@ function prjDocFormHtml(){
     ${lock ? `<div class="pj-sec pj-locked"><div class="pj-sec-h">القيمة والدفع <small>للقراءة — صارت للمشروع بعد فتحه، وتُعدَّل من «2 · المبالغ والصرف»</small></div>
       <div class="pj-kvs">
         <div class="pj-kv2"><span>القيمة</span><b>${fmtKWDHtml(d.amount)}${PRJ_EVERY[d.amount_kind] ? ' <small>' + PRJ_EVERY[d.amount_kind] + '</small>' : ''}</b></div>
-        <div class="pj-kv2"><span>طريقة الدفع</span><b>${escH(PRJ_PAY[d.amount_kind]||'مرة واحدة')}${prjInst(d).length>1 ? ' — ' + prjInst(d).length + ' دفعات' : ''}</b></div>
+        <div class="pj-kv2"><span>طريقة الدفع</span><b>${prjPayName(prjOfDoc(d.id) || d)}</b></div>
         <div class="pj-kv2"><span>المدة</span><b>${d.open_ended ? 'مفتوح بلا نهاية' : (d.months ? d.months + ' شهر' : '—')}</b></div>
         <div class="pj-kv2"><span>بداية التنفيذ</span><b>${cxDate(d.start_date)}</b></div>
-      </div>${prjLinesViewHtml(d)}</div>`
+      </div>${(()=>{ const pp = prjOfDoc(d.id), src = pp && prjInst(pp).length ? pp : d; return prjInst(src).length>1 ? `<div class="pj-inst-box">${prjInstListHtml(src)}${pp ? `<button class="btn btn-ghost btn-sm" ${isFinanceUser() ? `data-on-click="prjGoInstEdit" data-on-click-args="${qa([pp.id])}" title="يغلق تعديل الوثيقة دون حفظ ويفتح جدول الدفعات في «2 · المبالغ والصرف»"` : 'disabled title="تعديل الدفعات للمالية"'}>تعديل الدفعات</button>` : ''}</div>` : ''; })()}${prjLinesViewHtml(d)}</div>`
       : prjPayHtml(d) + prjLinesFormHtml(d)}
     <div class="cx-actions"><button class="btn btn-primary btn-md" id="pjDocSave" data-on-click="prjDocSave">${d.id ? 'حفظ التعديل' : 'حفظ الوثيقة'}</button><button class="btn btn-ghost btn-sm" data-on-click="prjDocCancel">إلغاء</button>${d.file_path ? prjFileBtn(d.file_path, d.file_name, 'الملف الحالي') : ''}</div>
   </div>`;
@@ -20529,7 +20529,7 @@ function prjDocPanelHtml(d, p){
     ${(()=>{ const q = prjCreqOfDoc(d.id); return q ? `<div class="pj-creq pj-creq-in"><div class="pj-creq-h"><b>طلب العميل</b><span class="file-hint">${cxDate(q.req_date)} · ${escH(PRJ_CREQ_CH[q.channel]||'')}</span><span class="pj-creq-tools">${prjCreqFilesHtml(q)}${ed && !state.prj.creqForm ? `<button class="btn btn-ghost btn-sm pj-creq-ed" data-on-click="prjCreqEdit" data-on-click-args="${qa([q.id])}">تعديل</button>` : ''}</span></div><div class="pj-creq-d">${escH(q.description)}</div></div>` : ''; })()}
     <div class="pj-kvs">
       ${kv('النوع', escH(prjDocTypeName(d.doc_type)))}${kv('الرقم', `<bdi>${escH(d.doc_no)}</bdi>`)}${kv('التاريخ', cxDate(d.doc_date))}
-      ${kv('القيمة', fmtKWDHtml(d.amount) + (PRJ_EVERY[d.amount_kind] ? ' <small>' + PRJ_EVERY[d.amount_kind] + '</small>' : ''))}${kv('طريقة الدفع', escH(PRJ_PAY[d.amount_kind]||'مرة واحدة') + (prjInst(d).length>1 ? prjInstListHtml(d) : ''))}${kv('المدة', dur)}${kv('بداية التنفيذ', cxDate(d.start_date))}
+      ${kv('القيمة', fmtKWDHtml(d.amount) + (PRJ_EVERY[d.amount_kind] ? ' <small>' + PRJ_EVERY[d.amount_kind] + '</small>' : ''))}${kv('طريقة الدفع', (()=>{ const pp = prjOfDoc(d.id), src = pp && prjInst(pp).length ? pp : d; return prjPayName(src) + (prjInst(src).length>1 ? prjInstListHtml(src) : ''); })())}${kv('المدة', dur)}${kv('بداية التنفيذ', cxDate(d.start_date))}
       ${kv('المرجع', ref ? (ref.parent_id ? 'ملحق: ' : 'العقد: ') + escH(ref.title) : '—')}${d.decision_note ? kv('ملاحظة القرار', escH(d.decision_note)) : ''}
       ${d.notes ? kv('ملاحظات', escH(d.notes)) : ''}
     </div>
@@ -20682,6 +20682,11 @@ function prjMoneyPanelHtml(p){
   </div>`;
 }
 // (1.67.0) جدول الدفعات بعد اعتماد العميل: التاريخ يُعدَّل دائماً، والمبلغ لدفعة لم تصدر لها فاتورة، والمجموع = قيمة المشروع
+// (1.67.1) اسم طريقة الدفع: «دفعات (3)» بدل «مرة واحدة — 3 دفعات»
+function prjPayName(x){ const n = prjInst(x).length, k = x.amount_kind || (x.invoice_mode && x.invoice_mode!=='installments' && x.invoice_mode!=='single' ? x.invoice_mode : 'total'); return n > 1 ? 'دفعات (' + n + ')' : escH(PRJ_PAY[k]||'مرة واحدة'); }
+// (1.67.1) من صفحة تعديل الوثيقة إلى جدول الدفعات في قسم المبالغ
+function prjGoInstEdit(pid){ state.prj.docForm = null; state.prj.editSet = true; render();
+  setTimeout(()=>{ const el = document.getElementById('pjs_d_0'); if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus({preventScroll:true}); } }, 80); }
 function prjInstListHtml(d){ return '<div class="pj-inst-v">' + prjInst(d).map((x,i)=>`<div><span>الدفعة ${i+1} · ${cxDate(x.date)}</span><b class="num">${fmtKWDHtml(x.amount)}</b></div>`).join('') + '</div>'; }
 function prjSetInstHtml(p){
   const I = prjInst(p), billed = new Set(prjInvs(p).filter(i=>!i.addendum_id).map(i=>i.period)), base = cxR3(Number(p.value||0));
