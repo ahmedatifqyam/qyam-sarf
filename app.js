@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.65.5', APP_VERSION_DATE = '2026-12-02';
+const APP_VERSION = '1.66.0', APP_VERSION_DATE = '2026-12-03';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -2954,7 +2954,7 @@ function qiOr(x){ return QI[x] ? qi(x) : escH(x||''); }
 function qi(name, cls){ return QI[name] ? `<svg class="qi${cls ? ' '+cls : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${QI[name]}</svg>` : ''; }
 // رمز كل زر فعل حسب كلمته: الرمز نفسه للفعل نفسه في كل الصفحات، والكلمة تبقى بجانبه
 const BTN_ICON_EXACT = {'اعتماد':'stamp', 'رفض':'rej', 'رفض لأسباب محاسبية':'rej', 'معاينة الطلب':'eye', 'تحميل PDF':'pdf', 'رجوع':'back',
-  'استرجاع':'undo', 'تأكيد استلام العهدة':'recv', 'عهدة جديدة':'plus', 'طلب صرف جديد':'plus', 'تأكيد إتمام الصرف':'done',
+  'استرجاع':'undo', 'إعادة':'undo', 'تأكيد استلام العهدة':'recv', 'عهدة جديدة':'plus', 'طلب صرف جديد':'plus', 'تأكيد إتمام الصرف':'done',
   'تسجيل التحويل والمتابعة':'bank', 'إلغاء':'close', 'إلغاء ومسح المسودة':'trash'};
 const BTN_ICON_PREFIX = [['إبطال','ban'], ['حذف','trash'], ['تعديل','pen'], ['حفظ','save'], ['إرسال','send'], ['طباعة','print'], ['معاينة','eye'], ['إضافة','plus']];
 function btnIconFor(t){
@@ -8317,7 +8317,7 @@ function hideEmptyTopBars(){
 function iconActs(){
   const app = document.getElementById('app'); if(!app) return;
   app.querySelectorAll('.btn').forEach(b=>{
-    if(b.classList.contains('btn-ico') || b.closest('.modal-overlay,.mtab-sheet,.gfb-actions,[data-bar-actions]')) return;
+    if(b.classList.contains('btn-ico') || b.hasAttribute('data-keep-txt') || b.closest('.modal-overlay,.mtab-sheet,.gfb-actions,[data-bar-actions]')) return;
     if(!b.closest('.list-item,table,.tcards,.cus-li,.rec-li,.cx-rep-g,.cat-acts')) return;
     const t = (b.textContent||'').replace(/\s+/g,' ').trim();
     const kind = /^حذف( نهائي| الصورة)?$/.test(t) ? 'del' : (t==='تعديل' ? 'edit' : '');
@@ -20519,7 +20519,7 @@ function prjDocPanelHtml(d, p){
   const fin = isFinanceUser(), ed = canEditPrj();
   return `<div class="card cx-panel">
     <div class="cx-panel-h"><h2>1 · الوثيقة</h2><div class="cx-ph-tools">${prjFileBtn(d.file_path, d.file_name, 'عرض الوثيقة')}${prjFileBtn(d.signed_path, d.signed_name, 'النسخة الموقّعة')}${!d.signed_path && d.status==='approved' && ed && !state.prj.docForm ? fileAddBtn('رفع النسخة الموقّعة', 'prjEditDoc', [d.id], false) : ''}${ed && d.status!=='sent' && !state.prj.docForm ? `<button class="btn btn-ghost btn-sm" data-on-click="prjEditDoc" data-on-click-args="${qa([d.id])}" title="العنوان والتاريخ والمرجع والملاحظات والملفات وطلب العميل">تعديل</button>` : ''}</div></div>
-    ${(()=>{ const q = prjCreqOfDoc(d.id); return q ? `<div class="pj-creq pj-creq-in"><div class="pj-creq-h"><b>طلب العميل</b><span class="file-hint">${cxDate(q.req_date)} · ${escH(PRJ_CREQ_CH[q.channel]||'')}</span>${ed && !state.prj.creqForm ? `<button class="btn btn-ghost btn-sm pj-creq-ed" data-on-click="prjCreqEdit" data-on-click-args="${qa([q.id])}">تعديل</button>` : ''}</div><div class="pj-creq-d">${escH(q.description)}</div>${(q.files||[]).length ? `<div class="pj-acts-w">${prjCreqFilesHtml(q)}</div>` : ''}</div>` : ''; })()}
+    ${(()=>{ const q = prjCreqOfDoc(d.id); return q ? `<div class="pj-creq pj-creq-in"><div class="pj-creq-h"><b>طلب العميل</b><span class="file-hint">${cxDate(q.req_date)} · ${escH(PRJ_CREQ_CH[q.channel]||'')}</span><span class="pj-creq-tools">${prjCreqFilesHtml(q)}${ed && !state.prj.creqForm ? `<button class="btn btn-ghost btn-sm pj-creq-ed" data-on-click="prjCreqEdit" data-on-click-args="${qa([q.id])}">تعديل</button>` : ''}</span></div><div class="pj-creq-d">${escH(q.description)}</div></div>` : ''; })()}
     <div class="pj-kvs">
       ${kv('النوع', escH(prjDocTypeName(d.doc_type)))}${kv('الرقم', `<bdi>${escH(d.doc_no)}</bdi>`)}${kv('التاريخ', cxDate(d.doc_date))}
       ${kv('القيمة', fmtKWDHtml(d.amount) + (PRJ_EVERY[d.amount_kind] ? ' <small>' + PRJ_EVERY[d.amount_kind] + '</small>' : ''))}${kv('طريقة الدفع', escH(PRJ_PAY[d.amount_kind]||'مرة واحدة') + (prjInst(d).length>1 ? ' — ' + prjInst(d).map((x,i)=>'الدفعة ' + (i+1) + ': ' + cxDate(x.date) + ' ' + fmtKWDHtml(x.amount)).join('، ') : ''))}${kv('المدة', dur)}${kv('بداية التنفيذ', cxDate(d.start_date))}
@@ -20702,15 +20702,18 @@ function prjInvoicesPanelHtml(p){
       <tr class="pj-actrow${canc?' cat-off':''}"><td colspan="6"><div class="pj-acts-w">${i.invoice_path ? prjFileBtn(i.invoice_path, i.invoice_name, 'الفاتورة') : (!canc && ed ? fileAddBtn('رفع الفاتورة', 'prjInvEdit', [i.id], true) : '')}${prjFileBtn(i.receipt_path, i.receipt_name, 'علم الوصول')}
         ${!canc && !i.receipt_path && ed ? fileAddBtn('رفع علم الوصول', 'prjRcpOpen', [i.id], true) : ''}
         ${!canc && rem>0 && fin ? `<button class="btn btn-primary btn-sm" data-on-click="prjColOpen" data-on-click-args="${qa([i.id])}">تحصيل</button>` : ''}
-        ${!canc && ed && !state.prj.invForm ? `<button class="btn btn-ghost btn-sm" data-on-click="prjInvEdit" data-on-click-args="${qa([i.id])}">تعديل</button>` : ''}
-        ${!canc && col===0 && fin ? `<button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjInvCancel" data-on-click-args="${qa([i.id])}">إلغاء</button>` : ''}</div></td></tr>
+        ${!canc && ed && !state.prj.invForm ? `<button class="btn btn-ghost btn-sm pj-inv-ed" data-keep-txt data-on-click="prjInvEdit" data-on-click-args="${qa([i.id])}" title="تعديل التاريخ والرقم والمبلغ والدفعة والملفين">تعديل</button>` : ''}
+        ${!canc && col===0 && fin ? `<button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjInvCancel" data-on-click-args="${qa([i.id])}">إلغاء</button>` : ''}
+        ${canc && fin ? `<button class="btn btn-ghost btn-sm" data-on-click="prjInvRestore" data-on-click-args="${qa([i.id])}" title="يرجع الفاتورة إلى حالتها قبل الإلغاء">إعادة</button>` : ''}
+        ${canc && fin ? `<button class="btn btn-ghost btn-sm pj-act-x pj-inv-del" data-keep-txt ${isSysAdminUser() ? `data-on-click="prjInvDelete" data-on-click-args="${qa([i.id])}" title="يحذف الفاتورة الملغاة وملفاتها نهائياً"` : 'disabled title="الحذف النهائي لمدير النظام فقط"'}>حذف نهائي</button>` : ''}</div></td></tr>
+      ${state.prj.invForm && state.prj.invForm.id===i.id ? `<tr class="pj-subrow"><td colspan="6">${prjInvFormHtml(p, due)}</td></tr>` : ''}
       ${state.prj.rcpFor===i.id ? `<tr class="pj-subrow"><td colspan="6"><div class="uf-flex"><div class="f-lg"><label for="pjr_file">صورة علم الوصول</label><input id="pjr_file" type="file" accept="application/pdf,image/*"></div><div class="f-md"><label>&nbsp;</label><div class="cx-actions pj-inline"><button class="btn btn-primary btn-sm" data-on-click="prjRcpSave" data-on-click-args="${qa([i.id])}">رفع</button><button class="btn btn-ghost btn-sm" data-on-click="prjRcpOpen" data-on-click-args="${qa([''])}">إلغاء</button></div></div></div></td></tr>` : ''}
       ${state.prj.colForm && state.prj.colForm.invId===i.id ? `<tr class="pj-subrow"><td colspan="6">${prjColFormHtml(i, rem)}</td></tr>` : ''}`;
   }).join('');
   return `<div class="card cx-panel">
     <div class="cx-panel-h"><h2>3 · الفواتير والتحصيل</h2>${ed && p.status==='active' && !state.prj.invForm ? `<button class="btn btn-primary btn-md" data-on-click="prjInvNew" data-on-click-args="${qa([p.id])}">+ فاتورة</button>` : ''}</div>
     ${due.length && p.status==='active' ? `<div class="pj-due">⚠️ ${due.length===1 && !due[0] ? 'فاتورة المشروع مستحقة ولم تُرفع بعد.' : 'فواتير مستحقة لم تُرفع: ' + due.map(x=>prjPerName(x, p)).join('، ')} — يصل التنبيه للمحاسب ومن اختير في «إعدادات المشاريع» حتى تُرفع.</div>` : ''}
-    ${state.prj.invForm ? prjInvFormHtml(p, due) : ''}
+    ${state.prj.invForm && !state.prj.invForm.id ? prjInvFormHtml(p, due) : ''}
     ${inv.length ? `<table class="exec-table pj-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الفترة</th><th class="num">المبلغ</th><th class="num">المحصّل</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="ct-empty">لا فواتير بعد.</div>'}
     <p class="file-hint">الفاتورة تُعمل في البرنامج المحاسبي ثم تُرفع هنا بصورتين: الفاتورة المقدّمة، وعلم الوصول من العميل. الدخل يُسجَّل في بند المشروع عند التحصيل فقط.</p>
   </div>`;
@@ -20805,6 +20808,30 @@ async function prjInvCancel(id){
   const r = await db.from('prj_invoices').update({status:'cancelled'}).eq('id', id);
   if(!(await dbCheck(r,'إلغاء الفاتورة'))) return;
   showToast('أُلغيت','success'); await prjLoad();
+}
+// (1.66.0) إعادة فاتورة ملغاة: ترجع «صادرة» ما لم تصدر فاتورة أخرى لنفس الدفعة/الفترة، وما لم تكن ملغاة بالتراجع عن ترحيل
+function isSysAdminUser(){ return !!state.user && state.user.role==='admin'; }
+async function prjInvRestore(id){
+  const i = state.prj.invoices.find(x=>x.id===id), p = i && state.prj.projects.find(x=>x.id===i.project_id); if(!p) return;
+  if((state.prj.settlements||[]).some(x=>x.transfer_invoice_id===id)){ showToast('هذه فاتورة مرحّلة أُلغيت بالتراجع عن الترحيل — أعد الترحيل من «المعالجة» بدل إعادتها','error'); return; }
+  if(i.period && !i.addendum_id && prjInvs(p).some(x=>x.period===i.period && !x.addendum_id)){ showToast('صدرت فاتورة أخرى لنفس ' + (p.invoice_mode==='installments' ? 'الدفعة' : 'الفترة') + ' — ألغِ تلك أولاً','error'); return; }
+  const over = cxR3(prjInvoiced(p) + Number(i.amount||0) - prjValue(p));
+  if(!confirm('إعادة الفاتورة ' + (i.inv_no||'') + ' إلى «غير محصّلة»؟' + (over > 0.0005 ? '\nتنبيه: مجموع الفواتير سيزيد على قيمة المشروع بـ ' + fmtKWDPlain(over) + '.' : ''))) return;
+  const r = await db.from('prj_invoices').update({status:'issued'}).eq('id', id);
+  if(!(await dbCheck(r,'إعادة الفاتورة'))) return;
+  showToast('أُعيدت الفاتورة','success'); await prjLoad();
+}
+// (1.66.0) حذف نهائي لفاتورة ملغاة — لمدير النظام فقط (والقاعدة تمنع غيره، بناء-٣٥)
+async function prjInvDelete(id){
+  if(!isSysAdminUser()){ showToast('الحذف النهائي لمدير النظام فقط','error'); return; }
+  const i = state.prj.invoices.find(x=>x.id===id); if(!i || i.status!=='cancelled') return;
+  if(!confirm('حذف الفاتورة ' + (i.inv_no||'') + ' نهائياً مع ملفيها؟\nلا يمكن التراجع عن الحذف.')) return;
+  const r = await db.from('prj_invoices').delete().eq('id', id).select('id');
+  if(!(await dbCheck(r,'حذف الفاتورة'))) return;
+  if(!r.data || !r.data.length){ showToast('لم تُحذف: لا تملك صلاحية الحذف','error'); return; }
+  const files = [i.invoice_path, i.receipt_path].filter(Boolean);
+  if(files.length) db.storage.from('attachments').remove(files).catch(()=>{});
+  showToast('حُذفت الفاتورة نهائياً','success'); await prjLoad();
 }
 function prjColOpen(invId){ state.prj.colForm = {invId}; render(); setTimeout(()=>{ const el = document.getElementById('pjc_amount'); if(el){ el.scrollIntoView({behavior:'smooth', block:'nearest'}); el.focus({preventScroll:true}); } }, 60); }
 function prjColFormHtml(i, rem){
