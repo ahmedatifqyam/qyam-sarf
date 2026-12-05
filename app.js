@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.68.0', APP_VERSION_DATE = '2026-12-03';
+const APP_VERSION = '1.69.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -4494,6 +4494,17 @@ function hasTransactionFor(sourceType, sourceId){
 //   قيد الطلب     — ما زال في سلسلة القرار. احتمال قد يُرفض فيعود.
 // والمتاح = الإيراد − ربح الشركة − الثلاثة. ولأن شيئاً من هذا لا يُخزَّن،
 // فرفض طلبٍ أو إلغاؤه يُعيد مبلغه إلى المتاح تلقائياً بلا «فكّ حجز» يدوي.
+// ═══ حصة الشركة: النسبة مضافة فوق المبلغ الأصلي ═══════════════════════
+// الأصل = (المحصّل − الثابت) ÷ (1 + النسبة)، والحصة = المحصّل − الأصل.
+// الثابت يُؤخذ أولاً ومرة واحدة للبند كله. القاعدة نفسها في الخادم (qy_share_markup، بناء-٣٧).
+function shareMarkup(base, mode, pct, fixed){
+  const b = Math.max(0, Number(base)||0), p = Math.max(0, Number(pct)||0), f = Math.max(0, Number(fixed)||0);
+  if(mode==='percent') return cxR3(b * p / (100 + p));
+  if(mode==='fixed')   return cxR3(Math.min(b, f));
+  if(mode==='both')    return cxR3(Math.min(b, f) + Math.max(0, b - f) * p / (100 + p));
+  return 0;
+}
+function itemShareOn(item, base){ return item ? shareMarkup(base, item.profit_mode, item.profit_percent, item.profit_fixed) : 0; }
 function isFinanceUser(){ return !!state.user && ['accountant','cfo','admin'].includes(state.user.role); }
 async function loadBudgetSums(){
   if(!state.user || isFinanceUser() || !state.currentCompanyId) return;
@@ -4517,10 +4528,8 @@ function computeBudgetItemFigures(itemId){
   const totalRev = revs.reduce((s,r)=>s+(Number(r.amount)||0),0);
   // (1.54.0) إيراد له حصة شركة محفوظة معه (ملاحق المشروع) يُحسب بحصته، والباقي بإعداد البند كما كان
   const ownRevs = revs.filter(r=>r.share_amount!=null), baseRev = totalRev - ownRevs.reduce((s,r)=>s+(Number(r.amount)||0),0);
-  let profit = 0;
-  if(item.profit_mode==='percent')     profit = baseRev*(item.profit_percent||0)/100;
-  else if(item.profit_mode==='fixed')  profit = Math.min(baseRev, item.profit_fixed||0);
-  else if(item.profit_mode==='both')   profit = (baseRev || !ownRevs.length) ? baseRev*(item.profit_percent||0)/100 + (item.profit_fixed||0) : 0;
+  // (1.69.0) النسبة مضافة فوق الأصل: تُستخرج من داخل المحصّل لا تُضرب فيه (220 بنسبة 10% ← حصة 20 لا 22)
+  let profit = itemShareOn(item, baseRev);
   profit += ownRevs.reduce((s,r)=>s+(Number(r.share_amount)||0),0);
 
   // المصروف فعلاً: مجموع الخروج ناقص ما عُكس منه بقيد عاكس
@@ -11245,7 +11254,7 @@ function renderBudgetItemsTab(){
         <div><label>آلية الأرباح للشركة</label><select id="ebiMode" data-on-change="onBudgetProfitModeChange" data-on-change-args="${qa(["e"])}">${Object.entries(PROFIT_MODE_LABELS).map(([v,l])=>`<option value="${v}"${pm===v?' selected':''}>${l}</option>`).join('')}</select></div>
       </div>
       <div class="row" id="ebiPctRow" style="display:${pm==='percent'||pm==='both'?'flex':'none'};">
-        <div><label>النسبة %</label><input id="ebiPct" type="number" min="0" max="100" step="0.01" value="${b.profit_percent||0}"></div>
+        <div><label title="النسبة مضافة فوق المبلغ الأصلي: من 220 بنسبة 10% تكون حصة الشركة 20 والمتاح 200">النسبة % (فوق الأصل)</label><input id="ebiPct" type="number" min="0" max="100" step="0.01" value="${b.profit_percent||0}"></div>
       </div>
       <div class="row" id="ebiFixRow" style="display:${pm==='fixed'||pm==='both'?'flex':'none'};">
         <div><label>المبلغ الثابت</label><input id="ebiFix" type="number" min="0" step="0.001" value="${b.profit_fixed||0}"></div>
@@ -11274,7 +11283,7 @@ function renderBudgetItemsTab(){
         <div><label>آلية الأرباح للشركة</label><select id="nbiMode" data-on-change="onBudgetProfitModeChange" data-on-change-args="${qa(["n"])}">${profitOpts}</select></div>
       </div>
       <div class="row" id="nbiPctRow" style="display:none;">
-        <div><label>النسبة %</label><input id="nbiPct" type="number" min="0" max="100" step="0.01" value="0"></div>
+        <div><label title="النسبة مضافة فوق المبلغ الأصلي: من 220 بنسبة 10% تكون حصة الشركة 20 والمتاح 200">النسبة % (فوق الأصل)</label><input id="nbiPct" type="number" min="0" max="100" step="0.01" value="0"></div>
       </div>
       <div class="row" id="nbiFixRow" style="display:none;">
         <div><label>المبلغ الثابت</label><input id="nbiFix" type="number" min="0" step="0.001" value="0"></div>
@@ -19854,9 +19863,8 @@ function prjAddShareHtml(p){
 }
 function prjAddShareCalc(p, base){
   const f = state.prj.addForm, m = f.smode||'item', v = cxN(f.sval);
-  if(m==='none') return 0; if(m==='pct') return cxR3(base * Math.min(100, Math.max(0, v)) / 100); if(m==='fixed') return cxR3(Math.min(base, Math.max(0, v)));
-  const it = (state.budgetItems||[]).find(b=>b.id===p.budget_item_id)||{};
-  return cxR3(it.profit_mode==='percent' ? base*(it.profit_percent||0)/100 : it.profit_mode==='fixed' ? Math.min(base, it.profit_fixed||0) : it.profit_mode==='both' ? base*(it.profit_percent||0)/100 + (it.profit_fixed||0) : 0);
+  if(m==='none') return 0; if(m==='pct') return shareMarkup(base, 'percent', Math.min(100, Math.max(0, v)), 0); if(m==='fixed') return shareMarkup(base, 'fixed', 0, v);
+  return itemShareOn((state.budgetItems||[]).find(b=>b.id===p.budget_item_id), base);
 }
 function prjAddFormHtml(p){
   const f = state.prj.addForm, fin = prjAddCanIncome(), k = f.kind, ed = !!f.id;
@@ -20736,6 +20744,7 @@ function prjMoneyPanelHtml(p){
       <div class="pj-kv2"><span>الفاتورة</span><b>${PRJ_EVERY[p.invoice_mode] || (p.invoice_mode==='installments' ? prjInst(p).length + ' دفعات حسب الجدول' : 'واحدة بالإجمالي')}</b></div>
       <div class="pj-kv2"><span>البداية والمدة</span><b>${cxDate(p.start_date)} · ${dur}</b></div>
       ${p.amount_route==='center' ? `<div class="pj-kv2"><span>مسار المبلغ</span><b>تحويل إلى ${escH(prjCenterName(p.route_center_id)||'—')} · محوَّل ${fmtKWDHtml(prjTransferred(p))}${prjToTransfer(p)>0 ? ' · بانتظار التحويل ' + fmtKWDHtml(prjToTransfer(p)) : ''}</b></div>` : `<div class="pj-kv2"><span>مسار المبلغ</span><b>مشروع عادي — الصرف بطلبات صرف</b></div>`}
+      <div class="pj-kv2"><span>نسبة الشركة</span><b>${prjShareText(item, f)}</b></div>
       <div class="pj-kv2"><span>الصرف قبل الدفع</span><b>${p.prepay ? `مسموح حتى ${escH(String(p.prepay_pct))}% = ${fmtKWDHtml(cap)}` : 'غير مسموح — الصرف بعد التحصيل'}</b></div>
     </div>
     ${es ? `<div class="pj-approve">
@@ -20749,6 +20758,12 @@ function prjMoneyPanelHtml(p){
         <div class="f-sm"><label for="pjs_pct">بنسبة %</label><input id="pjs_pct" type="number" min="0" max="100" value="${escH(String(p.prepay_pct))}"></div>
         <div class="f-md"><label for="pjs_start">بداية المشروع</label><input id="pjs_start" type="date" value="${escH(p.start_date||'')}"></div>
       </div>
+      ${item ? `<div class="uf-flex">
+        <div class="f-lg"><label for="pjs_smode">نسبة الشركة</label><select id="pjs_smode">${Object.entries(PROFIT_MODE_LABELS).map(([v,l])=>`<option value="${v}" ${(item.profit_mode||'none')===v?'selected':''}>${l}</option>`).join('')}</select></div>
+        <div class="f-sm"><label for="pjs_spct" title="مضافة فوق المبلغ الأصلي">النسبة %</label><input id="pjs_spct" type="number" min="0" max="100" step="0.01" value="${escH(String(item.profit_percent||0))}"></div>
+        <div class="f-md"><label for="pjs_sfix" title="يُؤخذ مرة واحدة للمشروع كله">المبلغ الثابت</label><input id="pjs_sfix" type="number" min="0" step="0.001" value="${escH(String(item.profit_fixed||0))}"></div>
+      </div>
+      <p class="file-hint">النسبة مضافة فوق المبلغ الأصلي: من 220 بنسبة 10% تكون حصة الشركة 20 والمتاح 200. والمبلغ الثابت يُؤخذ مرة واحدة للمشروع كله.</p>` : ''}
       ${prjCenters().length || p.amount_route==='center' ? `<div class="uf-flex">
         <div class="f-lg"><label for="pjs_route">مسار المبلغ</label><select id="pjs_route"><option value="normal" ${p.amount_route!=='center'?'selected':''}>مشروع عادي — الصرف بطلبات صرف</option><option value="center" ${p.amount_route==='center'?'selected':''}>تحويل لمركز — الصافي لدفتر المركز</option></select></div>
         <div class="f-lg"><label for="pjs_center">المركز (للتحويل)</label><select id="pjs_center"><option value="">—</option>${prjCenters().map(c=>`<option value="${escH(c.id)}" ${p.route_center_id===c.id?'selected':''}>${escH(c.name)}</option>`).join('')}</select></div>
@@ -20785,6 +20800,12 @@ function prjSetInstRead(p){
   if(Math.abs(sum - base) > 0.0005){ showToast('مجموع الدفعات ' + fmtKWDPlain(sum) + ' لا يساوي قيمة المشروع ' + fmtKWDPlain(base) + ' (' + (sum < base ? 'ينقص ' : 'يزيد ') + fmtKWDPlain(Math.abs(sum - base)) + ')','error'); return null; }
   return I;
 }
+// (1.69.0) نص نسبة الشركة في قسم المبالغ: الإعداد ثم ما يخص المحصّل حتى الآن
+function prjShareText(item, f){
+  if(!item || !item.profit_mode || item.profit_mode==='none') return 'بلا حصة';
+  const pm = item.profit_mode, t = pm==='percent' ? item.profit_percent + '% فوق الأصل' : pm==='fixed' ? 'مبلغ ثابت ' + fmtKWDPlain(item.profit_fixed||0) : item.profit_percent + '% فوق الأصل + ' + fmtKWDPlain(item.profit_fixed||0);
+  return escH(t) + (f && f.revenue > 0 ? ' · حصة المحصّل ' + fmtKWDHtml(f.profit) : '');
+}
 function prjSetEdit(){ state.prj.editSet = !state.prj.editSet; render(); }
 async function prjSetSave(id){
   const g = k => document.getElementById('pjs_'+k);
@@ -20796,8 +20817,21 @@ async function prjSetSave(id){
     if(row.amount_route==='center' && !row.route_center_id){ fieldErr('#pjs_center','اختر المركز'); return; } }
   if(Number(p.monthly_amount)>0 && months) row.value = cxR3(Number(p.monthly_amount)*prjPeriodsCount(months, prjPerStep(p.invoice_mode)||1));
   if(p.invoice_mode==='installments' && prjInst(p).length){ const I = prjSetInstRead(p); if(!I) return; row.installments = I; }
+  const it = (state.budgetItems||[]).find(b=>b.id===p.budget_item_id);
+  let srow = null;
+  if(it && g('smode')){
+    const m = ['none','percent','fixed','both'].includes(g('smode').value) ? g('smode').value : 'none';
+    srow = {profit_mode:m, profit_percent:Math.min(100, Math.max(0, Number(g('spct').value)||0)), profit_fixed:Math.max(0, cxR3(Number(g('sfix').value)||0))};
+    if((m==='percent'||m==='both') && !(srow.profit_percent>0)){ fieldErr('#pjs_spct','اكتب النسبة'); return; }
+    if((m==='fixed'||m==='both') && !(srow.profit_fixed>0)){ fieldErr('#pjs_sfix','اكتب المبلغ الثابت'); return; }
+  }
   const r = await db.from('projects').update(row).eq('id', id);
   if(!(await dbCheck(r,'حفظ إعدادات المشروع'))) return;
+  if(srow && (srow.profit_mode!==(it.profit_mode||'none') || srow.profit_percent!==Number(it.profit_percent||0) || srow.profit_fixed!==Number(it.profit_fixed||0))){
+    const rb = await db.from('budget_items').update(srow).eq('id', it.id);
+    if(!(await dbCheck(rb,'حفظ نسبة الشركة'))) return;
+    Object.assign(it, srow);
+  }
   showToast('حُفظت','success'); state.prj.editSet = false; await prjLoad();
 }
 // ---------- الفواتير: صورتان (الفاتورة وعلم الوصول) ثم التحصيل ----------
