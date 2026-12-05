@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.69.1', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.70.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -573,7 +573,7 @@ function dbBeneficiaryToState(b){
 }
 function dbCompanyToState(c){
   return {
-    id:c.id, hrApproverId:c.hr_approver_id||null, invoiceAlertUserIds:(Array.isArray(c.invoice_alert_user_ids) ? c.invoice_alert_user_ids : []), voidPaidUserIds:(Array.isArray(c.void_paid_user_ids) ? c.void_paid_user_ids : []), settleUserIds:(Array.isArray(c.settle_user_ids) ? c.settle_user_ids : []), prjTransferMode:(c.prj_transfer_mode==='request' ? 'request' : 'direct'), prepayDefaultPct:(c.prepay_default_pct==null ? 80 : Number(c.prepay_default_pct)), gatewayCompanyPct:(c.gateway_company_pct==null?5:Number(c.gateway_company_pct)), supportCompanyPct:(c.support_company_pct==null?10:Number(c.support_company_pct)), importStaleDays:(c.import_stale_days==null?7:Number(c.import_stale_days)), nameAr:c.name_ar, nameEn:c.name_en||'', taxNumber:c.tax_number||'', logoData:c.logo_data||'', brandLogo:c.brand_logo_data||'',
+    id:c.id, hrApproverId:c.hr_approver_id||null, invoiceAlertUserIds:(Array.isArray(c.invoice_alert_user_ids) ? c.invoice_alert_user_ids : []), voidPaidUserIds:(Array.isArray(c.void_paid_user_ids) ? c.void_paid_user_ids : []), settleUserIds:(Array.isArray(c.settle_user_ids) ? c.settle_user_ids : []), prjTransferMode:(c.prj_transfer_mode==='request' ? 'request' : 'direct'), prjCenterTransferMode:(c.prj_center_transfer_mode==='direct' ? 'direct' : 'request'), prepayDefaultPct:(c.prepay_default_pct==null ? 80 : Number(c.prepay_default_pct)), gatewayCompanyPct:(c.gateway_company_pct==null?5:Number(c.gateway_company_pct)), supportCompanyPct:(c.support_company_pct==null?10:Number(c.support_company_pct)), importStaleDays:(c.import_stale_days==null?7:Number(c.import_stale_days)), nameAr:c.name_ar, nameEn:c.name_en||'', taxNumber:c.tax_number||'', logoData:c.logo_data||'', brandLogo:c.brand_logo_data||'',
     footerText:(c.footer_text===undefined ? null : c.footer_text), footerFontMode:c.footer_font_mode||'auto', footerFontSize:(c.footer_font_size!=null ? Number(c.footer_font_size) : 10), footerShowText:c.footer_show_text!==false, footerShowLine:c.footer_show_line!==false,
     footerTextColor:c.footer_text_color||'#111111', footerNumColor:c.footer_num_color||'#111111', footerLineColor:c.footer_line_color||'#888888', pageNumStyle:c.page_num_style||'full', footerOffset:(c.footer_offset_mm!=null ? Number(c.footer_offset_mm) : 4),
     primaryColor:c.primary_color||'#C0392B', verifyPrefix:c.verify_prefix||'', code:c.code, hqCode:c.hq_code||'HQ',
@@ -609,7 +609,7 @@ function dbCompanyToState(c){
 function mapRequestRow(r){
   return {
     id:r.id, number:reqNoView(r.number, r.company_id), numberRaw:r.number||null, reason:r.reason, detailedReason:r.detailed_reason||'', salutationText:r.salutation_text||'', referenceText:r.reference_text||'', requestNotes:r.request_notes||'', totalAmount:Number(r.total_amount), status:r.status, origin:r.origin,
-    centerId:r.center_id, amountRoute:r.amount_route||'normal', routeCenterId:r.route_center_id||null, routeProjectId:r.route_project_id||null, companyId:r.company_id, createdBy:r.created_by, createdById:r.created_by_id, dateGreg:r.date_greg, dateHijri:r.date_hijri,
+    centerId:r.center_id, amountRoute:r.amount_route||'normal', routeCenterId:r.route_center_id||null, routeProjectId:r.route_project_id||null, routeShareMode:r.route_share_mode||null, routeShareValue:(r.route_share_value==null ? null : Number(r.route_share_value)), companyId:r.company_id, createdBy:r.created_by, createdById:r.created_by_id, dateGreg:r.date_greg, dateHijri:r.date_hijri,
     createdAtRaw:r.created_at, isRecurring: !!r.is_recurring,
     numberPrefix:r.number_prefix||null, numberSuffix:r.number_suffix||null, reviewUntil:r.review_until||null,
     verifyCode: r.verify_code||'', isCancelled: !!r.is_cancelled, cancelledAt: r.cancelled_at, cancelledById: r.cancelled_by_id, cancelReason: r.cancel_reason,
@@ -4276,6 +4276,30 @@ async function executeCancelRequest(id){
   showToast('تم إبطال الطلب ونقله للأرشيف', 'success');
   render();
 }
+// (1.70.0) تصحيح حصة الشركة في طلب تحويل لمركز — للمالية ومدير النظام، قبل الصرف أو بعده
+function routeShareFields(gross, mode, value){
+  return [{id:'mode', label:'حصة الشركة', type:'select', options:ROUTE_SHARE_MODES, value:mode||'pct'},
+          {id:'val', label:'النسبة أو المبلغ', type:'text', value:value==null ? '' : String(value), hint:`<span id="ctrPrev">${routeShareLine(routeShareCalc(gross, mode||'pct', value))}</span>`}];
+}
+function routeShareLive(getGross){
+  setTimeout(()=>{ const upd = ()=>{ const g = getGross(), m = (document.getElementById('ask_mode')||{}).value, v = cxN((document.getElementById('ask_val')||{}).value), el = document.getElementById('ctrPrev'); if(el) el.innerHTML = routeShareLine(routeShareCalc(g, m, v)); };
+    ['ask_mode','ask_val','ask_amount'].forEach(id=>{ const el = document.getElementById(id); if(el){ el.addEventListener('input', upd); el.addEventListener('change', upd); } }); }, 40);
+}
+function routeShareValid(v){ const n = cxN(v.val); if(String(v.val||'').trim()==='' || n < 0) return 'اكتب النسبة أو المبلغ'; if(v.mode==='pct' && n > 100) return 'النسبة بين 0 و100'; return null; }
+async function reqRouteShareEdit(id){
+  const req = state.requests.find(r=>r.id===id); if(!req) return;
+  const rs = reqRouteShare(req);
+  const p = askModal({title:'حصة الشركة — ' + (req.number||''), confirm:'حفظ الحصة',
+    text:`المبلغ المحوَّل <b>${fmtKWDHtml(req.totalAmount)}</b> إلى ${escH(prjCenterName(req.routeCenterId)||'المركز')}.${req.status==='completed' ? ' الطلب مصروف: يتعدل قيد دفتر المركز معها.' : ''}`,
+    fields:routeShareFields(req.totalAmount, req.routeShareMode || 'pct', req.routeShareMode ? req.routeShareValue : rs.pct), validate:routeShareValid});
+  routeShareLive(()=>Number(req.totalAmount)||0);
+  const ans = await p; if(!ans) return;
+  const m = ans.mode==='amount' ? 'amount' : 'pct', v = cxN(ans.val);
+  const r = await db.rpc('qy_route_share_set', {p_req:id, p_mode:m, p_value:v});
+  if(!(await dbCheck(r,'حفظ حصة الشركة'))) return;
+  req.routeShareMode = m; req.routeShareValue = v;
+  showToast('حُفظت حصة الشركة','success'); try{ await refreshRequests(); }catch(e){} render();
+}
 // (1.39.0) إبطال طلب مصروف: قيد عاكس لصرفه في دفتر الحركات + إبطاله + سطر في سجله — عملية واحدة في الخادم
 function canVoidPaid(coId){ const u = state.user; if(!u) return false; if(u.role==='admin') return true;
   const co = state.companies.find(c=>c.id===(coId||state.currentCompanyId)); return !!co && (co.voidPaidUserIds||[]).includes(u.id); }
@@ -4364,7 +4388,8 @@ function syncDraftFromDOM(){
   const notesEl = document.getElementById('requestNotesInput');
   if(notesEl) state.draft.requestNotes = notesEl.value;
   const rtEl = document.getElementById('cxRoute');
-  if(rtEl){ state.draft.amountRoute = rtEl.value; const rcEl = document.getElementById('cxRouteCenter'); state.draft.routeCenterId = rcEl ? (rcEl.value||null) : null; const rpEl = document.getElementById('cxRouteProject'); state.draft.routeProjectId = rpEl ? (rpEl.value||null) : null; }
+  if(rtEl){ state.draft.amountRoute = rtEl.value; const rcEl = document.getElementById('cxRouteCenter'); state.draft.routeCenterId = rcEl ? (rcEl.value||null) : null; const rpEl = document.getElementById('cxRouteProject'); state.draft.routeProjectId = rpEl ? (rpEl.value||null) : null;
+    const smEl = document.getElementById('cxShareMode'), svEl = document.getElementById('cxShareVal'); if(smEl){ state.draft.routeShareMode = smEl.value==='amount' ? 'amount' : 'pct'; state.draft.routeShareValue = svEl ? svEl.value : ''; } }
   const recEl = document.getElementById('recurringCheck');
   if(recEl) state.draft.isRecurring = recEl.checked;
   const biEl = document.getElementById('budgetItemSelect');
@@ -7564,6 +7589,7 @@ function renderLetterPages(req){
       <span style="font-size:13px;font-weight:600;">${amountToArabicWords(req.totalAmount)}</span>
       <span>الإجمالي: ${fmtKWDHtml(req.totalAmount)} د.ك</span>
     </div>
+    ${(()=>{ const rs = reqRouteShare(req); return rs ? `<div class="doc-item-split"><span class="dis-h">تحويل إلى ${escH(prjCenterName(req.routeCenterId)||'المركز')}:</span><span class="dis-r">${routeShareLine(rs)}</span>${rs.isDefault ? '<span class="dis-r file-hint">(نسبة دعم المركز المعتادة)</span>' : ''}</div>` : ''; })()}
     ${reqIsMulti(req) ? `<div class="doc-item-split"><span class="dis-h">التوزيع على البنود:</span>${reqItemShares(req).map(sh=>`<span class="dis-r">${escH(((state.budgetItems||[]).find(x=>x.id===sh.itemId)||{}).name || 'غير محدد')}: <b>${fmtKWDHtml(sh.amount)}</b></span>`).join('<span class="dis-sep">·</span>')}</div>` : ''}
     <p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>`;
   const signatureOverlay = renderSignatureArea(req);
@@ -17858,6 +17884,10 @@ function renderDetail(app){
               <div class="doc-actions-row" data-bar-actions>
                 <button class="btn btn-reject btn-sm" data-on-click="deleteRequestCfo" data-on-click-args="${qa([(''+(req.id))])}">إبطال الطلب</button>
               </div>` : '')}
+            ${(req.amountRoute==='center' && !req.isCancelled && isFinanceUser()) ? `
+              <div class="doc-actions-row" data-bar-actions>
+                <button class="btn btn-ghost btn-sm" data-on-click="reqRouteShareEdit" data-on-click-args="${qa([(''+(req.id))])}" title="تصحيح حصة الشركة في هذا التحويل؛ بعد الصرف يتعدل قيد دفتر المركز معها">حصة الشركة</button>
+              </div>` : ''}
             ${(req.status==='completed' && !req.isCancelled && canVoidPaid(req.companyId)) ? `
               <div class="doc-actions-row" data-bar-actions>
                 <button class="btn btn-reject btn-sm" data-on-click="voidPaidRequest" data-on-click-args="${qa([(''+(req.id))])}" title="للطلب المصروف خطأً أو تجربة: يُعكس قيده ويُبطل">إبطال طلب مصروف</button>
@@ -19568,6 +19598,8 @@ async function prjLoad(){
       db.from('prj_client_requests').select('*').eq('company_id', cid).order('req_date', {ascending:false}),
       db.from('prj_addenda').select('*').eq('company_id', cid).order('seq')
     ]);
+    // (1.70.0) التحويلات المباشرة من المشاريع إلى المراكز — جدول بناء-٣٨، ولا يُفشل التحميل إن غاب
+    try{ const ct = await db.from('prj_center_transfers').select('*').eq('company_id', cid).order('entry_date'); state.prj.ctrs = (ct && !ct.error && ct.data) || []; }catch(e){ state.prj.ctrs = []; }
 
     state.prj.creqs = (cq && cq.data) || [];
     state.prj.addenda = (ad && ad.data) || [];
@@ -19755,16 +19787,95 @@ function prjExecSt(p){ const st = p.exec_status || 'not_started'; return st==='n
 // ---------- مسار مبلغ المشروع: عادي (طلبات صرف) أو تحويل لمركز (الصافي إلى دفتر المركز بعد نسبة الشركة) ----------
 function prjCenters(){ return (state.centers||[]).filter(c=>c.companyId===state.currentCompanyId && (c.kind||'center')==='center' && c.scope!=='org' && c.stage!=='closed').sort(_byUnit); }
 function prjCenterName(id){ const c = (state.centers||[]).find(x=>x.id===id); return c ? c.name : ''; }
+// ═══ (1.70.0) التحويلات إلى المركز في قسم المبالغ: المباشرة وطلبات الصرف معاً، بحصة الشركة والصافي
+function prjCtrListHtml(p){
+  const fin = isFinanceUser(), direct = prjCo().prjCenterTransferMode==='direct';
+  const rows = [
+    ...prjReqs(p).filter(r=>r.amountRoute==='center' && r.status!=='rejected').map(r=>({kind:'req', id:r.id, no:r.number||'—', date:r.createdAtRaw ? String(r.createdAtRaw).slice(0,10) : null, amount:Number(r.totalAmount)||0, c:reqRouteShare(r), st:r.status==='completed' ? 'سُجّل في دفتر المركز' : 'طلب صرف قيد الاعتماد', ok:r.status==='completed'})),
+    ...prjCtrs(p).map(t=>({kind:'ctr', id:t.id, no:'تحويل مباشر', date:t.entry_date, amount:Number(t.amount)||0, c:{pct:Number(t.share_pct)||0, share:Number(t.share_amount)||0, net:Number(t.net)||0}, st:t.status==='posted' ? 'سُجّل في دفتر المركز' : 'ملغى', ok:t.status==='posted', canc:t.status!=='posted', reason:t.reason, creason:t.cancel_reason}))
+  ].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const live = rows.filter(x=>!x.canc), sum = k => cxR3(live.reduce((t,x)=>t+(k==='amount' ? x.amount : x.c[k]),0));
+  return `<h3 class="uf-h">التحويلات إلى ${escH(prjCenterName(p.route_center_id)||'المركز')}</h3>
+    <p class="file-hint">إعداد الشركة: ${direct ? 'التحويل يسجّله المحاسب مباشرة' : 'التحويل بطلب صرف يمر بمسار الاعتماد'}. حصة الشركة تُكتب نسبة % من المبلغ أو مبلغاً.</p>
+    ${rows.length ? `<table class="exec-table pj-tbl"><thead><tr><th>التحويل</th><th>التاريخ</th><th class="num">المبلغ</th><th class="num">حصة الشركة</th><th class="num">الصافي للمركز</th><th>الحالة</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr class="${x.canc?'cat-off':''}"><td data-label="التحويل">${x.kind==='req' ? `<b role="button" tabindex="0" style="cursor:pointer;color:var(--blue);text-decoration:underline;" title="فتح الطلب" data-on-click="openRequest" data-on-click-args="${qa([x.id])}"><bdi>${escH(x.no)}</bdi></b>` : escH(x.no)}${x.reason ? `<div class="file-hint">${escH(x.reason)}</div>` : ''}</td>
+        <td data-label="التاريخ">${cxDate(x.date)}</td><td data-label="المبلغ" class="num">${fmtKWDHtml(x.amount)}</td>
+        <td data-label="حصة الشركة" class="num">${fmtKWDHtml(x.c.share)} <small class="file-hint">${x.c.pct}%</small></td><td data-label="الصافي للمركز" class="num">${fmtKWDHtml(x.c.net)}</td>
+        <td data-label="الحالة">${prjBadge(x.st, x.canc ? 'cancelled' : x.ok ? 'ok' : 'due')}${x.creason ? `<div class="file-hint">${escH(x.creason)}</div>` : ''}</td></tr>
+        ${fin && !x.canc ? `<tr class="pj-actrow"><td colspan="6"><div class="pj-acts-w">${x.kind==='req'
+          ? `<button class="btn btn-ghost btn-sm" data-on-click="reqRouteShareEdit" data-on-click-args="${qa([x.id])}" title="تصحيح حصة الشركة؛ بعد الصرف يتعدل قيد دفتر المركز">حصة الشركة</button>`
+          : `<button class="btn btn-ghost btn-sm" data-on-click="prjCtrShare" data-on-click-args="${qa([x.id])}" title="تصحيح حصة الشركة؛ يتعدل قيد دفتر المركز معها">حصة الشركة</button><button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjCtrCancel" data-on-click-args="${qa([x.id])}" title="يُلغى قيد دفتر المركز ويرجع المبلغ إلى المشروع بقيد عاكس">إلغاء</button>`}</div></td></tr>` : ''}`).join('')}
+      <tr class="pjl-sum"><td colspan="2"><span class="tot-l">المجموع</span></td><td class="num"><b class="tot-big">${fmtKWDHtml(sum('amount'))}</b></td><td class="num"><b>${fmtKWDHtml(sum('share'))}</b></td><td class="num"><b>${fmtKWDHtml(sum('net'))}</b></td><td></td></tr>
+    </tbody></table>` : '<div class="ct-empty">لا تحويلات بعد.</div>'}`;
+}
+async function prjCtrNew(pid){
+  const p = state.prj.projects.find(x=>x.id===pid); if(!p) return;
+  if(!isFinanceUser()){ showToast('التحويل المباشر للمركز للمحاسب أو المدير المالي أو مدير النظام','error'); return; }
+  const cn = prjCenterName(p.route_center_id), pct = centerSupportPct(p.route_center_id), amt = prjToTransfer(p);
+  const pr = askModal({title:'تحويل إلى ' + cn, confirm:'تسجيل التحويل',
+    text:`من المشروع «${escH(p.name)}». يدخل الصافي دفتر ${escH(cn)} فوراً، ويخرج المبلغ من بند المشروع.`,
+    fields:[{id:'amount', label:'المبلغ', type:'text', value:amt ? cxR3(amt).toFixed(3) : '', hint:amt ? 'المحصّل غير المحوَّل: ' + fmtKWDHtml(amt) : ''},
+            {id:'date', label:'تاريخ التحويل', type:'date', value:cxToday()},
+            ...routeShareFields(amt, 'pct', pct),
+            {id:'reason', label:'البيان', type:'text', value:'دعم ' + cn + ' — ' + p.name}],
+    validate:v=> !(cxN(v.amount) > 0) ? 'اكتب المبلغ' : (!v.date ? 'اختر التاريخ' : routeShareValid(v))});
+  routeShareLive(()=>cxN((document.getElementById('ask_amount')||{}).value));
+  const ans = await pr; if(!ans) return;
+  const r = await db.rpc('qy_prj_center_transfer', {p_project:p.id, p_amount:cxR3(cxN(ans.amount)), p_date:ans.date, p_reason:String(ans.reason||'').trim(), p_mode:ans.mode==='amount' ? 'amount' : 'pct', p_value:cxN(ans.val)});
+  if(!(await dbCheck(r,'تسجيل التحويل'))) return;
+  showToast('سُجّل التحويل إلى ' + cn,'success'); await prjLoad(); try{ await recReloadLedger(); }catch(e){} try{ cxLoadBalances(); }catch(e){} render();
+}
+async function prjCtrShare(id){
+  const t = (state.prj.ctrs||[]).find(x=>x.id===id); if(!t) return;
+  const pr = askModal({title:'حصة الشركة — تحويل ' + fmtKWDPlain(t.amount), confirm:'حفظ الحصة', text:'يتعدل قيد دفتر المركز معها.',
+    fields:routeShareFields(t.amount, t.share_mode, t.share_value), validate:routeShareValid});
+  routeShareLive(()=>Number(t.amount)||0);
+  const ans = await pr; if(!ans) return;
+  const r = await db.rpc('qy_prj_center_transfer_share', {p_id:id, p_mode:ans.mode==='amount' ? 'amount' : 'pct', p_value:cxN(ans.val)});
+  if(!(await dbCheck(r,'حفظ حصة الشركة'))) return;
+  showToast('حُفظت حصة الشركة','success'); await prjLoad(); try{ cxLoadBalances(); }catch(e){}
+}
+async function prjCtrCancel(id){
+  const t = (state.prj.ctrs||[]).find(x=>x.id===id); if(!t) return;
+  const ans = await askModal({title:'إلغاء تحويل ' + fmtKWDPlain(t.amount), danger:true, confirm:'إلغاء التحويل',
+    text:'يُلغى قيده في دفتر المركز، ويرجع المبلغ إلى بند المشروع بقيد عاكس. يبقى ظاهراً مشطوباً ولا يُحذف.',
+    fields:[{id:'reason', label:'سبب الإلغاء (إلزامي)', type:'textarea'}], validate:v=> v.reason.trim() ? null : 'السبب إلزامي'});
+  if(!ans) return;
+  const r = await db.rpc('qy_prj_center_transfer_cancel', {p_id:id, p_reason:ans.reason.trim()});
+  if(!(await dbCheck(r,'إلغاء التحويل'))) return;
+  showToast('أُلغي التحويل','success'); await prjLoad(); try{ await recReloadLedger(); }catch(e){} try{ cxLoadBalances(); }catch(e){} render();
+}
+// ═══ (1.70.0) حصة الشركة في التحويل للمركز: نسبة % من المبلغ نفسه أو مبلغ (2,000 بنسبة 10% = 200) — مثل qy_route_share_calc في الخادم
+function routeShareCalc(gross, mode, value){
+  const g = Math.max(0, Number(gross)||0), v = Math.max(0, Number(value)||0);
+  let pct, share;
+  if(mode==='amount'){ share = cxR3(Math.min(g, v)); pct = g > 0 ? Math.round(share * 10000 / g) / 100 : 0; }
+  else { pct = Math.min(100, v); share = cxR3(g * pct / 100); }
+  return {pct, share, net:cxR3(g - share)};
+}
+function routeShareLine(c){ return `حصة الشركة <b>${fmtKWDHtml(c.share)}</b> (${c.pct}%) · الصافي للمركز <b>${fmtKWDHtml(c.net)}</b>`; }
+function centerSupportPct(centerId){ const c = (state.centers||[]).find(x=>x.id===centerId); return c ? (Number(cxPctFor(c, true))||0) : 0; }
+// حصة طلب التحويل: ما كُتب فيه، وإلا نسبة دعم المركز المعتادة (كالطلبات القديمة)
+function reqRouteShare(req){
+  if(!req || req.amountRoute!=='center') return null;
+  const c = req.routeShareMode ? routeShareCalc(req.totalAmount, req.routeShareMode, req.routeShareValue) : routeShareCalc(req.totalAmount, 'pct', centerSupportPct(req.routeCenterId));
+  c.isDefault = !req.routeShareMode; return c;
+}
+const ROUTE_SHARE_MODES = [['pct','نسبة % من المبلغ'],['amount','مبلغ']];
+function prjCtrs(p){ return (state.prj.ctrs||[]).filter(t=>t.project_id===p.id); }
 // المحوَّل للمركز = طلبات «تحويل لمركز» على بند المشروع (غير الملغاة والمرفوضة)
-function prjTransferred(p){ return cxR3(prjReqs(p).filter(r=>r.amountRoute==='center' && r.status!=='rejected').reduce((s,r)=>s+Number(r.totalAmount||0),0)); }
+function prjTransferred(p){ return cxR3(prjReqs(p).filter(r=>r.amountRoute==='center' && r.status!=='rejected' && !r.isCancelled).reduce((s,r)=>s+Number(r.totalAmount||0),0)
+  + prjCtrs(p).filter(t=>t.status==='posted').reduce((s,t)=>s+Number(t.amount||0),0)); }
 function prjToTransfer(p){ return p.amount_route==='center' ? Math.max(0, cxR3(prjCollected(p) - prjTransferred(p))) : 0; }
 // يفتح طلب صرف جاهزاً: بند المشروع، مسار «تحويل لمركز»، والمبلغ = المحصّل غير المحوَّل؛ ويمر بمسار الاعتماد المعتاد
 function prjTransferReq(pid){
-  const p = state.prj.projects.find(x=>x.id===pid); if(!p || newReqBlocked()) return;
+  const p = state.prj.projects.find(x=>x.id===pid); if(!p) return;
+  if(prjCo().prjCenterTransferMode==='direct') return prjCtrNew(pid);
+  if(newReqBlocked()) return;
   const amt = prjToTransfer(p), cn = prjCenterName(p.route_center_id);
   state.editingReqId = null;
   state.draft = {reason:'دعم ' + cn + ' — ' + p.name, detailedReason:'تحويل المحصّل من المشروع إلى ' + cn + '؛ تُخصم نسبة الشركة ويُسجَّل الصافي في دفتر المركز عند اكتمال الصرف.', number:null, isRecurring:false,
-    budgetItemId:p.budget_item_id, amountRoute:'center', routeCenterId:p.route_center_id,
+    budgetItemId:p.budget_item_id, amountRoute:'center', routeCenterId:p.route_center_id, routeShareMode:'pct', routeShareValue:String(centerSupportPct(p.route_center_id)),
     beneficiaries:[{name:cn, nameEn:'', iban:'', civilId:'', statement:'دعم المركز من المشروع', notes:'', amount:amt ? String(amt) : '', deduction:'', deductionNote:'', extra:'', extraNote:'', idFileName:'', idFileData:'', bankFileName:'', bankFileData:'', isNew:true}]};
   state.view = 'newRequest'; render(); window.scrollTo(0,0);
   showToast('طلب التحويل للمركز جاهز — راجعه ثم أرسله','success');
@@ -20747,6 +20858,7 @@ function prjMoneyPanelHtml(p){
       <div class="pj-kv2"><span>نسبة الشركة</span><b>${prjShareText(item, f)}</b></div>
       <div class="pj-kv2"><span>الصرف قبل الدفع</span><b>${p.prepay ? `مسموح حتى ${escH(String(p.prepay_pct))}% = ${fmtKWDHtml(cap)}` : 'غير مسموح — الصرف بعد التحصيل'}</b></div>
     </div>
+    ${p.amount_route==='center' ? prjCtrListHtml(p) : ''}
     ${es ? `<div class="pj-approve">
       <div class="uf-flex">
         <div class="f-xl"><label for="pjs_name">اسم المشروع</label><input id="pjs_name" type="text" value="${escH(p.name)}"></div>
@@ -21205,14 +21317,15 @@ function prjSettingsHtml(){
   if(!state.user || !['admin','cfo'].includes(state.user.role)) return '';
   const co = prjCo(), sel = new Set(co.invoiceAlertUserIds||[]), selS = new Set(co.settleUserIds||[]);
   const users = companyUsers(state.currentCompanyId).filter(u=>!u.isSuspended && u.role!=='accountant').sort(_byName);
-  return `<details class="card cx-fold"><summary><span>إعدادات المشاريع</span><span class="file-hint">تنبيه الفواتير · معالجة المبالغ عند الإغلاق · النسبة الافتراضية للصرف قبل الدفع · التحويل بين المشاريع</span></summary>
+  return `<details class="card cx-fold"><summary><span>إعدادات المشاريع</span><span class="file-hint">تنبيه الفواتير · معالجة المبالغ عند الإغلاق · النسبة الافتراضية للصرف قبل الدفع · التحويل بين المشاريع وإلى المراكز</span></summary>
     <h3 class="uf-h">من يصله تنبيه «اعمل فاتورة» مع المحاسب</h3>
     ${users.length ? `<div class="chk-grid">${users.map(u=>`<label class="chk-card"><input type="checkbox" data-pj-alert="${escH(u.id)}" ${sel.has(u.id)?'checked':''}><span>${escH(u.name)} <small class="file-hint">· ${escH((u.jobTitle&&u.jobTitle.trim()) || findRole(u.role).name)}</small></span></label>`).join('')}</div>` : '<div class="ct-empty">لا مستخدمين آخرين.</div>'}
     <h3 class="uf-h">من يعالج المبالغ غير المحصّلة عند إغلاق المشروع (مع المدير المالي ومدير النظام)</h3>
     <p class="file-hint">سداد لاحق، دين معدوم، خصم، ترحيل لعميل آخر، مسامحة — مثلاً السكرتير التنفيذي.</p>
     ${users.length ? `<div class="chk-grid">${users.filter(u=>u.role!=='admin' && u.role!=='cfo').map(u=>`<label class="chk-card"><input type="checkbox" data-pj-settle="${escH(u.id)}" ${selS.has(u.id)?'checked':''}><span>${escH(u.name)} <small class="file-hint">· ${escH((u.jobTitle&&u.jobTitle.trim()) || findRole(u.role).name)}</small></span></label>`).join('')}</div>` : ''}
     <div class="uf-flex"><div class="f-sm"><label for="pjset_pct">النسبة الافتراضية للصرف قبل الدفع %</label><input id="pjset_pct" type="number" min="0" max="100" value="${escH(String(co.prepayDefaultPct ?? 80))}"></div>
-      <div class="f-lg"><label for="pjset_tr">التحويل من مشروع إلى مشروع</label><select id="pjset_tr"><option value="direct" ${co.prjTransferMode!=='request'?'selected':''}>يسجّله المحاسب مباشرة</option><option value="request" ${co.prjTransferMode==='request'?'selected':''}>بطلب صرف يمر بمسار الاعتماد</option></select></div><div class="uf-act"><button class="btn btn-primary btn-md" data-on-click="prjSettingsSave">حفظ الإعدادات</button></div></div>
+      <div class="f-lg"><label for="pjset_tr">التحويل من مشروع إلى مشروع</label><select id="pjset_tr"><option value="direct" ${co.prjTransferMode!=='request'?'selected':''}>يسجّله المحاسب مباشرة</option><option value="request" ${co.prjTransferMode==='request'?'selected':''}>بطلب صرف يمر بمسار الاعتماد</option></select></div>
+      <div class="f-lg"><label for="pjset_ctr">تحويل مبلغ المشروع للمركز</label><select id="pjset_ctr"><option value="request" ${co.prjCenterTransferMode!=='direct'?'selected':''}>بطلب صرف يمر بمسار الاعتماد</option><option value="direct" ${co.prjCenterTransferMode==='direct'?'selected':''}>يسجّله المحاسب مباشرة</option></select></div><div class="uf-act"><button class="btn btn-primary btn-md" data-on-click="prjSettingsSave">حفظ الإعدادات</button></div></div>
   </details>`;
 }
 async function prjSettingsSave(){
@@ -21220,9 +21333,10 @@ async function prjSettingsSave(){
   const sids = [...document.querySelectorAll('[data-pj-settle]')].filter(x=>x.checked).map(x=>x.dataset.pjSettle);
   const pct = Math.min(100, Math.max(0, Number((document.getElementById('pjset_pct')||{}).value)||0));
   const tr = (document.getElementById('pjset_tr')||{}).value==='request' ? 'request' : 'direct';
-  const r = await db.from('companies').update({invoice_alert_user_ids:ids, settle_user_ids:sids, prepay_default_pct:pct, prj_transfer_mode:tr}).eq('id', state.currentCompanyId);
+  const ctr = (document.getElementById('pjset_ctr')||{}).value==='direct' ? 'direct' : 'request';
+  const r = await db.from('companies').update({invoice_alert_user_ids:ids, settle_user_ids:sids, prepay_default_pct:pct, prj_transfer_mode:tr, prj_center_transfer_mode:ctr}).eq('id', state.currentCompanyId);
   if(!(await dbCheck(r,'حفظ إعدادات المشاريع'))) return;
-  const co = prjCo(); co.invoiceAlertUserIds = ids; co.settleUserIds = sids; co.prepayDefaultPct = pct; co.prjTransferMode = tr;
+  const co = prjCo(); co.invoiceAlertUserIds = ids; co.settleUserIds = sids; co.prepayDefaultPct = pct; co.prjTransferMode = tr; co.prjCenterTransferMode = ctr;
   showToast('حُفظت الإعدادات','success'); render(); refreshNotifIndicators();
 }
 
@@ -22545,18 +22659,41 @@ function cxRouteFieldHtml(d){
       <select id="cxRouteProject" style="width:auto;min-width:220px;${route!=='project'?'display:none;':''}"><option value="">— اختر المشروع —</option>${ps.map(x=>`<option value="${x.id}" ${d.routeProjectId===x.id?'selected':''}>${escH(x.name)}</option>`).join('')}</select>
       <select id="cxRouteCenter" style="width:auto;min-width:220px;${['normal','project'].includes(route)?'display:none;':''}"><option value="">— اختر المركز —</option>${cs.map(c=>`<option value="${c.id}" ${d.routeCenterId===c.id?'selected':''}>${escH(c.name)}</option>`).join('')}</select>
     </div>
-    <div class="file-hint">عند اكتمال الصرف يُسجَّل المبلغ دخلاً في دفتر المركز المختار (الدعم بنسبة الشركة المحددة، والإيراد بلا نسبة)، أو ملحق دخل في المشروع المختار.</div></div>`;
+    ${(()=>{ const sm = d.routeShareMode==='amount' ? 'amount' : 'pct', sv = d.routeShareValue!=null && d.routeShareValue!=='' ? d.routeShareValue : String(centerSupportPct(d.routeCenterId));
+      return `<div id="cxRouteShare" class="uf-flex" style="margin-top:8px;${route!=='center'?'display:none;':''}">
+        <div class="f-md"><label for="cxShareMode">حصة الشركة</label><select id="cxShareMode" data-on-change="cxRouteShareRefresh">${ROUTE_SHARE_MODES.map(([v,l])=>`<option value="${v}" ${sm===v?'selected':''}>${l}</option>`).join('')}</select></div>
+        <div class="f-sm"><label for="cxShareVal">${sm==='amount' ? 'المبلغ' : 'النسبة %'}</label><input id="cxShareVal" type="text" inputmode="decimal" dir="ltr" value="${escH(String(sv))}" data-on-input="cxRouteShareRefresh"></div>
+        <div class="f-lg"><label>&nbsp;</label><div class="file-hint" id="cxSharePrev">${routeShareLine(routeShareCalc(nrDraftTotal(), sm, cxN(sv)))}</div></div>
+      </div>`; })()}
+    <div class="file-hint">عند اكتمال الصرف يُسجَّل المبلغ دخلاً في دفتر المركز المختار (الدعم بعد حصة الشركة المكتوبة هنا، والإيراد بلا نسبة)، أو ملحق دخل في المشروع المختار.</div></div>`;
+}
+// مجموع الطلب في النموذج (للمعاينة فقط): من المستفيدين بعد الخصم والإضافة
+function nrDraftTotal(){ const d = state.draft||{}; return cxR3((d.beneficiaries||[]).reduce((t,b)=>t + (cxN(b.amount) - cxN(b.deduction) + cxN(b.extra)), 0)); }
+function cxRouteShareRefresh(){
+  const m = (document.getElementById('cxShareMode')||{}).value==='amount' ? 'amount' : 'pct', v = (document.getElementById('cxShareVal')||{}).value;
+  if(state.draft){ state.draft.routeShareMode = m; state.draft.routeShareValue = v; }
+  const lb = document.querySelector('label[for="cxShareVal"]'); if(lb) lb.textContent = m==='amount' ? 'المبلغ' : 'النسبة %';
+  const pv = document.getElementById('cxSharePrev'); if(pv) pv.innerHTML = routeShareLine(routeShareCalc(nrDraftTotal(), m, cxN(v)));
 }
 function cxRouteChange(){
   const r = document.getElementById('cxRoute'), c = document.getElementById('cxRouteCenter'), pj = document.getElementById('cxRouteProject');
   if(c && r) c.style.display = ['normal','project'].includes(r.value) ? 'none' : '';
   if(pj && r) pj.style.display = r.value==='project' ? '' : 'none';
+  const sh = document.getElementById('cxRouteShare'); if(sh && r) sh.style.display = r.value==='center' ? '' : 'none';
+  if(r && r.value==='center' && c && state.draft && (state.draft.routeShareValue==null || state.draft.routeShareValue==='')){ const v = document.getElementById('cxShareVal'); if(v && !v.value) v.value = String(centerSupportPct(c.value)); }
+  try{ cxRouteShareRefresh(); }catch(e){}
 }
 function cxRouteInsert(){
   const d = state.draft || {};
   if(d.amountRoute==='project') return d.routeProjectId ? {amount_route:'project', route_project_id:d.routeProjectId} : {};
   if(!d.amountRoute || d.amountRoute==='normal' || !d.routeCenterId) return {};
-  return {amount_route:d.amountRoute, route_center_id:d.routeCenterId};
+  const o = {amount_route:d.amountRoute, route_center_id:d.routeCenterId};
+  // (1.70.0) حصة الشركة في التحويل للمركز كما كُتبت؛ فارغة = نسبة دعم المركز عند الصرف
+  if(d.amountRoute==='center' && d.routeShareValue!=null && String(d.routeShareValue).trim()!==''){
+    const m = d.routeShareMode==='amount' ? 'amount' : 'pct', v = Math.max(0, cxN(d.routeShareValue));
+    o.route_share_mode = m; o.route_share_value = m==='pct' ? Math.min(100, v) : cxR3(v);
+  }
+  return o;
 }
 
 // ═════════════ المحاسبة (المرحلة 0): دليل الحسابات · ربط الحسابات · كشف الحركات الشهري ═════════════

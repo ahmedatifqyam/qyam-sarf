@@ -96,7 +96,7 @@
   .topbar{
     background:var(--ink);color:#fff;padding:0 20px;height:56px;min-height:56px;max-height:56px;box-sizing:border-box;
     display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap;
-    position:sticky;top:0;z-index:10;
+    position:sticky;top:0;z-index:60;   /* (1.70.0) فوق مسار الطلب (30) والمسار العائم بالهاتف (59) حتى لا يُغطّى البحث العائم */
   }
   .topbar .brand{font-weight:600;font-size:var(--fs-h2);}
   .topbar .brand{display:flex;align-items:center;gap:12px;min-width:0;flex:0 1 auto;}
