@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.69.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.69.1', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17854,7 +17854,7 @@ function renderDetail(app){
               <div class="doc-actions-row" data-bar-actions>
                 <button class="btn btn-ghost btn-sm" data-on-click="editRequest" data-on-click-args="${qa([(''+(req.id))])}">تعديل الطلب</button>
                 <button class="btn btn-reject btn-sm" data-on-click="deleteRequest" data-on-click-args="${qa([(''+(req.id))])}">إبطال الطلب</button>
-              </div>` : ((state.user.role==='cfo' && !req.isCancelled && TAIL_FLOW.includes(req.status) && req.status!=='completed') ? `
+              </div>` : ((((state.user.role==='cfo' && TAIL_FLOW.includes(req.status)) || state.user.role==='admin') && !req.isCancelled && req.status!=='completed') ? `
               <div class="doc-actions-row" data-bar-actions>
                 <button class="btn btn-reject btn-sm" data-on-click="deleteRequestCfo" data-on-click-args="${qa([(''+(req.id))])}">إبطال الطلب</button>
               </div>` : '')}
