@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.71.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.72.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17579,6 +17579,50 @@ async function cusFinTab(t){
   if(t==='over'){ try{ const r = await db.rpc('qy_custody_over_list', {p_company: state.currentCompanyId}); state.cusOverList = (r && !r.error && r.data) ? r.data : []; }catch(e){ state.cusOverList = []; } }
   render(); window.scrollTo(0,0);
 }
+// ═══ (1.72.0) جداول العهد: كل معلومة في عمود ثابت (الحالة، التواريخ، المبالغ)، والضغط على السطر يفتح العهدة
+const CUS_TH = (l, num, sum) => `<th${num ? ' class="num"' : ''}${sum ? ' data-sum' : ''}>${l}</th>`;
+function cusDays(d){ return d ? Math.max(0, Math.floor((Date.now()-new Date(d).getTime())/86400000)) : null; }
+function cusItemName(k){ return ((state.budgetItems||[]).find(x=>x.id===k.budgetItemId)||{}).name||'—'; }
+function cusDueHtml(k){
+  if(!k.dueCloseAt) return '—';
+  const left = Math.ceil((new Date(k.dueCloseAt).getTime()-Date.now())/86400000), live = ['open','returned','awaiting_receipt'].includes(k.status);
+  const late = live && left < 0;
+  return `<span${late ? ' style="color:var(--red);font-weight:700;"' : ''}>${fmtDateDMY(k.dueCloseAt)}</span>${live ? `<div class="file-hint"${late ? ' style="color:var(--red);"' : ''}>${left>=0 ? 'بقي '+left+' يوم' : 'تأخرت '+(-left)+' يوم'}</div>` : ''}`;
+}
+function cusLeftHtml(B){ return B < 0 ? `<b style="color:var(--red);" title="صُرف أكثر من مبلغ العهدة">⚠ ${cusAmtHtml(B)}</b>` : `<b>${cusAmtHtml(B)}</b>`; }
+function cusDate(d){ return d ? fmtDateDMY(String(d).slice(0,10)) : '—'; }
+// kind: open = عهد الشركة غير المقفلة · closed = المقفلة · mine = عهدي · others = طلبتُها لغيري
+function cusTableHtml(key, title, list, kind){
+  const fin = kind==='open' || kind==='closed', withHolder = kind!=='mine';
+  const head = kind==='closed'
+    ? ['صاحب العهدة','الغرض','البند','تاريخ الفتح','تاريخ الإقفال','كشف التسوية'].map(l=>CUS_TH(l)).join('') + CUS_TH('المبلغ',1,1) + CUS_TH('المصروف',1,1) + CUS_TH('الفرق (معه / له)',1)
+    : [withHolder ? 'صاحب العهدة' : null, 'الغرض', fin ? 'البند' : 'رقم الطلب', 'الحالة', 'تاريخ الفتح', 'منذ (يوم)', 'موعد الإقفال'].filter(Boolean).map((l,i,a)=>CUS_TH(l, l==='منذ (يوم)')).join('')
+      + CUS_TH('المبلغ',1,1) + CUS_TH('المصروف',1,1) + CUS_TH('المتبقي',1,1) + (fin ? CUS_TH('المحجوز من البند',1,1) : CUS_TH('البنود',1));
+  const row = k => {
+    const req = (state.requests||[]).find(r=>r.id===k.requestId), {E, B} = custodySums(k);
+    const hn = escH((userById(k.holderId)||{}).name||'—'), purpose = escH(k.purpose || (req && req.reason) || 'عهدة');
+    const opened = k.receivedAt || k.createdAt, dateKey = kind==='closed' ? (k.closedAt||k.createdAt) : (kind==='open' ? opened : k.createdAt);
+    const attrs = `data-date="${escH(dateKey ? qylIso(new Date(dateKey)) : '')}" data-on-click="openCustody" data-on-click-args="${qa([k.id])}" style="cursor:pointer;" title="فتح العهدة"`;
+    if(kind==='closed'){
+      const diff = cxR3(B);
+      return `<tr ${attrs}><td data-label="صاحب العهدة"><b>${hn}</b></td><td data-label="الغرض">${purpose}</td><td data-label="البند">${escH(cusItemName(k))}</td>
+        <td data-label="تاريخ الفتح" class="nowrap">${cusDate(opened)}</td><td data-label="تاريخ الإقفال" class="nowrap">${cusDate(k.closedAt)}</td><td data-label="كشف التسوية">${k.settlementNo ? `<bdi>${escH(k.settlementNo)}</bdi>` : '—'}</td>
+        <td data-label="المبلغ" class="num"><b>${cusAmtHtml(k.amount)}</b></td><td data-label="المصروف" class="num">${cusAmtHtml(E)}</td>
+        <td data-label="الفرق" class="num">${Math.abs(diff) < 0.0005 ? '<span class="file-hint">لا فرق</span>' : `<b>${cusAmtHtml(Math.abs(diff))}</b> <small class="file-hint">${diff>0 ? 'معه' : 'له'}</small>`}</td></tr>`;
+    }
+    const since = ['close_requested','acct_review','pending_sign'].includes(k.status) ? k.closeRequestedAt : opened;
+    const reserved = k.amount + (k.carriedIn||0) + Math.max(0,-B), dead = ['cancelled','closed'].includes(k.status);
+    return `<tr ${attrs}>${withHolder ? `<td data-label="صاحب العهدة"><b>${hn}</b></td>` : ''}<td data-label="الغرض">${purpose}${k.carriedIn ? `<div class="file-hint">مرحَّل ${cusAmtHtml(k.carriedIn)}</div>` : ''}</td>
+      <td data-label="${fin ? 'البند' : 'رقم الطلب'}">${fin ? escH(cusItemName(k)) : `<bdi>${escH(req && req.number ? req.number : 'قيد المراجعة')}</bdi>`}</td>
+      <td data-label="الحالة" class="nowrap">${custodyBadge(k, req)}</td>
+      <td data-label="تاريخ الفتح" class="nowrap">${cusDate(opened)}</td><td data-label="منذ (يوم)" class="num">${dead ? '—' : (cusDays(since) ?? '—')}</td>
+      <td data-label="موعد الإقفال" class="nowrap">${cusDueHtml(k)}</td>
+      <td data-label="المبلغ" class="num"><b>${cusAmtHtml(k.amount)}</b></td><td data-label="المصروف" class="num">${k.status==='cancelled' ? '—' : cusAmtHtml(E)}</td>
+      <td data-label="المتبقي" class="num">${k.status==='cancelled' ? '—' : cusLeftHtml(B)}</td>
+      ${fin ? `<td data-label="المحجوز من البند" class="num">${cusAmtHtml(reserved)}</td>` : `<td data-label="البنود" class="num">${custodyLinesOf(k).length}</td>`}</tr>`;
+  };
+  return `<div style="overflow-x:auto;"><table class="exec-table cus-tbl" data-qyl="${key}" data-qyl-title="${escH(title)}" data-qyl-nosel><thead><tr>${head}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
+}
 function custodyFinanceOverviewHtml(cid){
   if(!state.user || !['accountant','cfo','admin'].includes(state.user.role)) return '';
   const LIVE = ['open','returned','close_requested','acct_review','pending_sign','awaiting_receipt'].concat(state.user.role==='admin' ? ['requested'] : []);
@@ -17592,7 +17636,12 @@ function custodyFinanceOverviewHtml(cid){
     const balAll = (state.custodyBalances||[]).filter(b=>b.companyId===cid && b.status==='open');
     if(!balAll.length) return '<div class="empty">لا مبالغ معلّقة</div>';
     return `<div class="note-box">مبالغ عُلِّقت عند إقفال العهد بانتظار قرارك: <b>معه</b> = باقٍ مع صاحب العهدة (يُسترجع نقداً أو يدخل عهدته التالية)، و<b>له</b> = مستحق له (يُصرف أو يُخصم من عهدته التالية).</div>`
-      + balAll.map(b=>`<div class="list-item"><div class="li-main"><b>${escH((userById(b.holderId)||{}).name||'')}</b><span>${b.amount>0 ? 'معه' : 'له'} ${cusAmtHtml(Math.abs(b.amount))} د.ك · من العهدة ${b.sourceCustodyId||'—'}</span></div><div class="no-print"><button type="button" class="btn btn-primary btn-md" data-on-click="settleCusBalance" data-on-click-args="${qa([b.id])}">${b.amount>0 ? 'تسوية: استُرجع نقداً' : 'تسوية: صُرف له'}</button></div></div>`).join('');
+      + `<div style="overflow-x:auto;"><table class="exec-table cus-tbl" data-qyl="cusBal" data-qyl-title="المبالغ المعلّقة" data-qyl-nosel><thead><tr><th>صاحب العهدة</th><th>معه / له</th><th class="num" data-sum>المبلغ</th><th>من العهدة</th><th></th></tr></thead><tbody>`
+      + balAll.map(b=>{ const src = (state.custodies||[]).find(k=>k.id===b.sourceCustodyId);
+        return `<tr><td data-label="صاحب العهدة"><b>${escH((userById(b.holderId)||{}).name||'')}</b></td><td data-label="معه / له"><b style="color:${b.amount>0 ? 'var(--amber)' : 'var(--green,#16794a)'};">${b.amount>0 ? 'معه للشركة' : 'له على الشركة'}</b></td>
+          <td data-label="المبلغ" class="num"><b>${fmtKWDHtml(Math.abs(b.amount))}</b></td>
+          <td data-label="من العهدة">${src ? `<span style="cursor:pointer;color:var(--blue);text-decoration:underline;" data-on-click="openCustody" data-on-click-args="${qa([src.id])}">${escH(src.purpose||'عهدة')}</span>` : escH(String(b.sourceCustodyId||'—'))}</td>
+          <td class="t-act no-print"><button type="button" class="btn btn-primary btn-md" data-on-click="settleCusBalance" data-on-click-args="${qa([b.id])}">${b.amount>0 ? 'تسوية: استُرجع نقداً' : 'تسوية: صُرف له'}</button></td></tr>`; }).join('') + `</tbody></table></div>`;
   }
   const card = k => {
     const st = CUSTODY_STATUS[k.status]||{l:k.status}, {E, B} = custodySums(k);
@@ -17608,8 +17657,7 @@ function custodyFinanceOverviewHtml(cid){
       <div class="cus-li-badges"><span class="badge cus-badge" style="--cb:${st.c||'#6b7280'};">${escH(st.l)}${who}</span></div></div>`;
   };
   const cols = escH(JSON.stringify([tab==='open'?'تاريخ الاستلام':'تاريخ الإقفال','صاحبها','الغرض','الحالة','البند','المبلغ','المصروف','المتبقي']));
-  const wrap = (key, title, arr) => `<div data-qyl="${key}" data-qyl-title="${title}" data-qyl-sum="المبلغ" data-qyl-cols='${cols}'>${arr.map(card).join('')}</div>`;
-  return `${tab==='open' ? (live.length ? wrap('cusFinOpen','عهد الشركة المفتوحة',live) : '<div class="empty">لا عهد مفتوحة</div>') : (closed.length ? wrap('cusFinClosed','عهد الشركة المقفلة',closed) : '<div class="empty">لا عهد مقفلة</div>')}`;
+  return `${tab==='open' ? (live.length ? cusTableHtml('cusFinOpen','عهد الشركة المفتوحة',live,'open') : '<div class="empty">لا عهد مفتوحة</div>') : (closed.length ? cusTableHtml('cusFinClosed','عهد الشركة المقفلة',closed,'closed') : '<div class="empty">لا عهد مقفلة</div>')}`;
 }
 // صفحة «عهدي»: العهد التي في عهدتي، ثم التي طلبتها لغيري
 function renderCustodyList(app){
@@ -17635,7 +17683,11 @@ function renderCustodyList(app){
   const canNew = pageAtLeast('custody','edit');
   if(state.cusFinTab==='over'){
     const L = state.cusOverList || [];
-    app.innerHTML = `<h1>عهد متجاوزة</h1>` + (L.length ? `<div class="note-box">عهد صُرف منها أكثر من مبلغها، والزيادة محجوزة من رصيد البند.</div>` + L.map(o=>`<div class="list-item"><div class="li-main"><b>${escH(o.holder_name)} — ${escH(o.purpose||'عهدة')}</b><span>البند: ${escH(o.item_name||'—')} · مبلغ العهدة ${cusAmtHtml(o.amount)} د.ك · <b style="color:var(--red);">⚠ صرف زائد ${cusAmtHtml(o.over_amt)}</b>${o.lim!=null ? ' · الحد '+cusAmtHtml(o.lim) : ''}</span></div></div>`).join('') : '<div class="empty">لا عهد متجاوزة</div>');
+    app.innerHTML = `<h1>عهد متجاوزة</h1>` + (L.length ? `<div class="note-box">عهد صُرف منها أكثر من مبلغها، والزيادة محجوزة من رصيد البند.</div>
+      <div style="overflow-x:auto;"><table class="exec-table cus-tbl" data-qyl="cusOver" data-qyl-title="عهد متجاوزة" data-qyl-nosel><thead><tr><th>صاحب العهدة</th><th>الغرض</th><th>البند</th><th class="num" data-sum>مبلغ العهدة</th><th class="num" data-sum>الصرف الزائد</th><th class="num">الحد</th></tr></thead><tbody>`
+      + L.map(o=>`<tr${o.id ? ` data-on-click="openCustody" data-on-click-args="${qa([o.id])}" style="cursor:pointer;" title="فتح العهدة"` : ''}><td data-label="صاحب العهدة"><b>${escH(o.holder_name)}</b></td><td data-label="الغرض">${escH(o.purpose||'عهدة')}</td><td data-label="البند">${escH(o.item_name||'—')}</td>
+        <td data-label="مبلغ العهدة" class="num"><b>${cusAmtHtml(o.amount)}</b></td><td data-label="الصرف الزائد" class="num"><b style="color:var(--red);">⚠ ${cusAmtHtml(o.over_amt)}</b></td><td data-label="الحد" class="num">${o.lim!=null ? cusAmtHtml(o.lim) : '—'}</td></tr>`).join('')
+      + `</tbody></table></div>` : '<div class="empty">لا عهد متجاوزة</div>');
     return;
   }
   if(state.cusFinTab && ['accountant','cfo','admin'].includes(state.user.role)){
@@ -17662,8 +17714,8 @@ function renderCustodyList(app){
           <span>صاحبها: ${escH((userById(k.holderId)||{}).name||'')} · ${cusAmtHtml(k.amount)} د.ك · ${what}${k.closeRequestedAt ? ' · منذ '+days(k.closeRequestedAt)+' يوم' : ''}</span></div>
           <div class="cus-li-badges">${custodyBadge(k, req)}</div></div>`; }).join(''); })()}
     <h2 style="margin-top:18px;">في عهدتي</h2>
-    ${mine.length ? `<div data-qyl="cusMine" data-qyl-title="عهدي" data-qyl-sum="مبلغ العهدة" data-qyl-cols='${escH(JSON.stringify(['تاريخ الإنشاء','الغرض','رقم الطلب','صاحبها','موعد الإقفال','مبلغ العهدة','المصروف']))}'>${mine.map(item).join('')}</div>` : '<div class="empty">لا عهد باسمك في هذه الشركة</div>'}
-    ${forOthers.length ? `<h2 style="margin-top:18px;">طلبتُها لغيري</h2><div data-qyl="cusOthers" data-qyl-title="عهد طلبتُها لغيري" data-qyl-sum="مبلغ العهدة" data-qyl-cols='${escH(JSON.stringify(['تاريخ الإنشاء','الغرض','رقم الطلب','صاحبها','موعد الإقفال','مبلغ العهدة','المصروف']))}'>${forOthers.map(item).join('')}</div>` : ''}
+    ${mine.length ? cusTableHtml('cusMine','عهدي',mine,'mine') : '<div class="empty">لا عهد باسمك في هذه الشركة</div>'}
+    ${forOthers.length ? `<h2 style="margin-top:18px;">طلبتُها لغيري</h2>${cusTableHtml('cusOthers','عهد طلبتُها لغيري',forOthers,'others')}` : ''}
   `;
 }
 
