@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.77.0', APP_VERSION_DATE = '2026-12-06';
+const APP_VERSION = '1.78.0', APP_VERSION_DATE = '2026-12-06';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -3480,9 +3480,28 @@ function arHas(hay, q){
   const h = arNorm(Array.isArray(hay) ? hay.filter(v=>v!=null).join(' ') : hay);
   return qn.split(' ').every(w=> h.includes(w) || (w.length > 3 && w.startsWith('ال') && h.includes(w.slice(2))));
 }
+// (1.78.0) البحث بالمبلغ: إن كان المكتوب مبلغاً وحده (750، 750.000، 1,070، ٧٥٠ د.ك) يطابق بالضبط
+// إجمالي الطلب أو مبلغ أحد مستفيديه (قبل الخصم والإضافة أو صافيه). يُرجع المبلغ بالفلوس، أو null إن لم يكن مبلغاً.
+function searchAmountFils(v){
+  const s = String(v||'').trim().toLowerCase()
+    .replace(/[٠-٩]/g, d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g,'.')
+    .replace(/\s*(د\.?\s*ك\.?|دينار|kwd|kd)\s*$/,'').replace(/[,٬\s]/g,'');
+  if(!/^\d{1,9}(\.\d{1,3})?$/.test(s)) return null;
+  return Math.round(Number(s)*1000);
+}
+function reqAmountHit(r, fils){
+  if(fils==null || !r) return false;
+  const eq = x => Math.round((Number(x)||0)*1000)===fils;
+  return eq(r.totalAmount) || (r.beneficiaries||[]).some(b=>eq(b.amount) || eq(beneNet(b)));
+}
+// يطابق الطلب نصاً (رقم، عنوان، مستفيد) أو مبلغاً
+function searchReqHit(r, v, fils){
+  return r.companyId===state.currentCompanyId && (
+    arHas([r.number, r.numberRaw, r.reason].concat(r.beneficiaries.map(b=>b.name)), v) || reqAmountHit(r, fils));
+}
 function searchRequestMatches(v){
-  return state.requests.filter(r=>r.companyId===state.currentCompanyId && (
-    arHas([r.number, r.numberRaw, r.reason].concat(r.beneficiaries.map(b=>b.name)), v))).slice(0,6);
+  const fils = searchAmountFils(v);
+  return state.requests.filter(r=>searchReqHit(r, v, fils)).slice(0,6);
 }
 function updateSearchDrop(){
   const box = document.getElementById('searchDrop'); const inp = document.getElementById('searchInput');
@@ -3496,7 +3515,7 @@ function updateSearchDrop(){
   state._searchSecs = secs;
   let html = '';
   if(secs.length) html += `<div class="sd-group">الصفحات والأقسام</div>` + secs.map((x,i)=>`<div class="sd-item" data-on-mousedown="#36" data-on-mousedown-args="${qa([(i)])}"><span>${escH(x.label)}</span><span class="sd-sub">${escH(x.sub)}</span></div>`).join('');
-  if(reqs.length) html += `<div class="sd-group">الطلبات</div>` + reqs.map(r=>`<div class="sd-item" data-on-mousedown="#37" data-on-mousedown-args="${qa([(''+(r.id))])}"><span style="font-weight:700;">${escH(r.number)}</span><span class="sd-sub">${escH(r.reason||'')}</span></div>`).join('');
+  if(reqs.length) html += `<div class="sd-group">الطلبات</div>` + reqs.map(r=>`<div class="sd-item" data-on-mousedown="#37" data-on-mousedown-args="${qa([(''+(r.id))])}"><span style="font-weight:700;">${escH(r.number||'قيد المراجعة')}</span><span class="sd-sub">${escH(r.reason||'')} · ${fmtKWDHtml(r.totalAmount)} د.ك</span></div>`).join('');
   if(!html) html = `<div class="sd-item" style="color:var(--muted);">لا نتائج مطابقة</div>`;
   box.innerHTML = html; box.style.display='block';
 }
@@ -3760,7 +3779,7 @@ function renderTopbar(){
     </div>
     <div class="search-float" id="searchFloat">
       <div class="search-box">
-        <input id="searchInput" type="search" class="qy-search" placeholder="ابحث عن صفحة أو طلب (رقم، عنوان، مستفيد)" data-on-input="updateSearchDrop" data-on-focus="updateSearchDrop" data-on-blur="#39" data-on-keydown="#40">
+        <input id="searchInput" type="search" class="qy-search" placeholder="ابحث عن صفحة أو طلب (رقم، عنوان، مستفيد، مبلغ)" data-on-input="updateSearchDrop" data-on-focus="updateSearchDrop" data-on-blur="#39" data-on-keydown="#40">
         <button data-on-click="doSearch">بحث</button>
       </div>
       <div class="search-drop" id="searchDrop" style="display:none;"></div>
@@ -3813,11 +3832,8 @@ function returnToAdmin(){
 function doSearch(){
   const v = document.getElementById('searchInput').value.trim().toLowerCase();
   if(!v){ return; }
-  const matches = state.requests.filter(r=>
-    r.companyId===state.currentCompanyId && (
-      arHas([r.number, r.numberRaw, r.reason].concat(r.beneficiaries.map(b=>b.name)), v)
-    )
-  );
+  const fils = searchAmountFils(v);
+  const matches = state.requests.filter(r=>searchReqHit(r, v, fils));
   if(matches.length===0){
     const secs = searchSectionIndex().filter(x=>arHas(x.label, v));
     if(secs.length){ state._searchSecs = secs; runSearchSection(0); return; }
