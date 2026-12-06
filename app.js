@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.70.1', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.71.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -12633,20 +12633,27 @@ function revenueListHtml(){
   const {items, revs} = revenueCtx();
   return `
     <h2>الإيرادات المسجلة (${revs.length})</h2>
-    ${revs.length===0 ? `<div class="empty">لا توجد إيرادات مسجلة بعد</div>` : `<div data-qyl="revenues" data-qyl-title="الإيرادات المسجلة" data-qyl-sum="المبلغ" data-qyl-cols='${escH(JSON.stringify(['التاريخ','البند','المصدر','البيان','المبلغ']))}'>` + revs.map(r=>{
-      const bname = (items.find(b=>b.id===r.budget_item_id)||{}).name||'—';
-      const src = r.source_type ? REVENUE_SOURCE_LABELS[r.source_type]||r.source_type : '';
-      return `<div class="list-item" data-qyl-i data-date="${escH(String(r.revenue_date||'').slice(0,10))}" data-amt="${Number(r.amount)||0}" data-qyl-row='${escH(JSON.stringify([fmtDateDMY(r.revenue_date), bname, src, r.description||'', Number(r.amount)||0]))}'>
-        <div class="li-main">
-          <b>${fmtKWDHtml(r.amount)}</b>
-          <span>البند: ${escH(bname)}${src ? ' · '+src : ''}</span>
-          <span>${fmtDateDMY(r.revenue_date)}${r.description ? ' · '+escH(r.description) : ''}</span>
-        </div>
-        <div style="display:flex;gap:10px;">
-          ${pageAtLeast('revenues','full') ? `<button class="btn btn-reject btn-xs" data-on-click="deleteBudgetRevenue" data-on-click-args="${qa([(''+(r.id))])}" title="يحذف سجل الإيراد">حذف</button>` : ''}
-        </div>
-      </div>`;
-    }).join('') + '</div>'}`;
+    ${revs.length===0 ? `<div class="empty">لا توجد إيرادات مسجلة بعد</div>` : (()=>{
+      // (1.71.0) جدول بدل البطاقات: الفاتورة عمود مستقل (تُستخرج من البيان «تحصيل فاتورة 269») ومربع البحث أعلاه
+      const canDel = pageAtLeast('revenues','full');
+      const rows = revs.map(r=>{
+        const bname = (items.find(b=>b.id===r.budget_item_id)||{}).name||'—';
+        const src = r.source_type ? REVENUE_SOURCE_LABELS[r.source_type]||r.source_type : '';
+        const inv = (String(r.description||'').match(/فاتورة\s*(?:رقم\s*)?([0-9A-Za-z\-\/]+)/)||[])[1] || '';
+        return `<tr data-id="${escH(String(r.id))}" data-date="${escH(String(r.revenue_date||'').slice(0,10))}">
+          <td data-label="التاريخ" class="nowrap">${fmtDateDMY(r.revenue_date)}</td>
+          <td data-label="البند">${escH(bname)}</td>
+          <td data-label="الفاتورة" class="num">${inv ? `<b>${escH(inv)}</b>` : '—'}</td>
+          <td data-label="المصدر">${escH(src)||'—'}</td>
+          <td data-label="البيان">${escH(r.description||'')||'—'}</td>
+          <td data-label="المبلغ" class="num"><b>${fmtKWDHtml(r.amount)}</b></td>
+          ${canDel ? `<td class="t-act"><button class="btn btn-reject btn-xs" data-on-click="deleteBudgetRevenue" data-on-click-args="${qa([(''+(r.id))])}" title="يحذف سجل الإيراد">حذف</button></td>` : ''}
+        </tr>`;
+      }).join('');
+      return `<div style="overflow-x:auto;"><table class="exec-table rev-tbl" data-qyl="revenues" data-qyl-title="الإيرادات المسجلة"><thead><tr>
+        <th>التاريخ</th><th>البند</th><th class="num">الفاتورة</th><th>المصدر</th><th>البيان</th><th class="num" data-sum>المبلغ</th>${canDel ? '<th></th>' : ''}
+      </tr></thead><tbody>${rows}</tbody></table></div>`;
+    })()}`;
 }
 
 // التبويب القديم داخل لوحة التحكم لم يعد في القائمة، ويبقى موجّهاً للصفحة الجديدة
@@ -22221,12 +22228,31 @@ function qylAnchor(el){
   for(let k=0;k<2;k++){ const p = a.parentElement; if(p && p.children.length===1 && !p.classList.contains('card') && p.id!=='app') a = p; else break; }
   return a;
 }
+// تطبيع النص للبحث: الهمزات والتاء المربوطة والألف المقصورة والتشكيل والأرقام الهندية والفواصل
+function qylNorm(x){
+  return String(x==null ? '' : x).toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
+    .replace(/[٠-٩]/g, d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/(\d),(?=\d)/g,'$1').replace(/\s+/g,' ').trim();
+}
+let _qylQT = null;
+function qylSearch(key, v){
+  clearTimeout(_qylQT);
+  _qylQT = setTimeout(()=>{
+    const s = qylSt(key); s.q = String(v||''); s.page = 0;
+    qylEls(key).forEach(e=>qylApply(e, true));
+    const inp = document.querySelector(`input.qyl-q[data-k="${CSS.escape(key)}"]`);   // الشريط أُعيد بناؤه: يبقى المؤشر في المربع
+    if(inp){ inp.focus(); const n = inp.value.length; try{ inp.setSelectionRange(n, n); }catch(e){} }
+  }, 220);
+}
 function qylInPeriod(el, items, s){
   const ext = el.getAttribute('data-qyl-ext');
   const hasDate = !!ext || items.some(i=>i.hasAttribute('data-date'));
   const rg = hasDate ? qylRange(s) : {from:'', to:'', label:''};
   let inP = (hasDate && !ext) ? items.filter(i=>{ const d = String(i.getAttribute('data-date')||''); return (!rg.from || d>=rg.from) && (!rg.to || d<=rg.to); }) : items;
   if(el.hasAttribute('data-qyl-kinds') && s.kind && s.kind!=='all') inP = inP.filter(i=>i.getAttribute('data-kind')===s.kind);   // فلتر «النوع» العام
+  // (1.71.0) البحث الموحّد: كل كلمة يجب أن توجد في نص السطر (رقم فاتورة، اسم، بيان، مبلغ…)
+  const words = qylNorm(s.q).split(' ').filter(Boolean);
+  if(words.length) inP = inP.filter(i=>{ const t = i._qylTxt || (i._qylTxt = qylNorm(i.textContent + ' ' + (i.getAttribute('data-qyl-row')||''))); return words.every(w=>t.includes(w)); });
   return {hasDate, rg, inP};
 }
 // ===================== (1.42.0) التحديد الموحّد في كل جداول القوائم =====================
@@ -22321,19 +22347,21 @@ function qylApply(el, force){
   const canExp = canExp0 && !host;
   const big = items.length > QYL_SIZES[0];
   const idOf = i => i ? (i._qylId || (i._qylId = (window._qylSeq = (window._qylSeq||0) + 1))) : 0;   // بصمة الصفوف: صفوف جديدة = إعادة بناء المجاميع
-  const sig = [s.per, s.from, s.to, s.size, s.page, s.kind||'', items.length, n, hasDate, canExp, big, idOf(items[0]), idOf(items[items.length-1]), idOf(inP[0]), selOn].join('|');
+  const sig = [s.per, s.from, s.to, s.size, s.page, s.kind||'', s.q||'', items.length, n, hasDate, canExp, big, idOf(items[0]), idOf(items[items.length-1]), idOf(inP[0]), selOn].join('|');
   const oldBar = [...par.children].find(x=>x.getAttribute('data-qyl-bar')===key), oldFoot = [...par.children].find(x=>x.getAttribute('data-qyl-foot')===key);
   if(!force && el._qylSig===sig && (oldBar || !(hasDate||big)) && oldFoot){ if(selOn) qylSelSync(el); return; }
   el._qylSig = sig;
   if(oldBar) oldBar.remove(); if(oldFoot) oldFoot.remove();
   if(!hasDate && !big && !canExp0) return;
   let kinds = []; try{ kinds = JSON.parse(el.getAttribute('data-qyl-kinds')||'[]'); }catch(e){}
-  const hasBar = hasDate || big || kinds.length > 0;   // «تصدير» لا يأخذ سطراً وحده: بلا فترة ولا عدد ينتقل إلى سطر الإجمالي
+  const searchOn = items.length > 1 && !el.hasAttribute('data-qyl-nosearch');   // (1.71.0) مربع البحث في كل قائمة فيها أكثر من سطر
+  const hasBar = hasDate || big || kinds.length > 0 || searchOn;   // «تصدير» لا يأخذ سطراً وحده: بلا فترة ولا عدد ينتقل إلى سطر الإجمالي
   // شريط الأدوات: الفترة · العرض · تصدير
   const per = s.per;
   const pick = per==='range' ? `<span class="qyl-rng"><input type="date" class="qyl-in qyl-date" value="${s.from||''}" title="من تاريخ" data-on-change="qylSet" data-on-change-args="${qa([key,'from',QA.v])}"><span class="qyl-l">إلى</span><input type="date" class="qyl-in qyl-date" value="${s.to||''}" title="إلى تاريخ" data-on-change="qylSet" data-on-change-args="${qa([key,'to',QA.v])}"></span>` : '';
   const bar = document.createElement('div'); bar.className = 'qyl-bar no-print'; bar.setAttribute('data-qyl-bar', key);
-  bar.innerHTML = `${selOn ? `<label class="qyl-g qyl-allg" title="تحديد كل السطور في كل الصفحات، حسب الفترة والنوع والبحث"><input type="checkbox" class="qyl-cba" data-k="${escH(key)}"><span class="qyl-l">الكل</span></label>` : ''}${hasDate ? `<div class="qyl-g"><span class="qyl-l">الفترة</span><select class="qyl-in qyl-per" data-on-change="qylSet" data-on-change-args="${qa([key,'per',QA.v])}">${QYL_PER.map(p=>`<option value="${p[0]}" ${p[0]===per?'selected':''}>${p[1]}</option>`).join('')}</select>${pick}</div>` : ''}
+  const qBox = searchOn ? `<div class="qyl-g qyl-qg"><input type="search" class="qy-search qyl-q" data-k="${escH(key)}" value="${escH(s.q||'')}" placeholder="بحث: رقم فاتورة، اسم، بيان، مبلغ" title="ابحث في سطور هذه القائمة" data-on-input="qylSearch" data-on-input-args="${qa([key, QA.v])}"></div>` : '';
+  bar.innerHTML = `${qBox}${selOn ? `<label class="qyl-g qyl-allg" title="تحديد كل السطور في كل الصفحات، حسب الفترة والنوع والبحث"><input type="checkbox" class="qyl-cba" data-k="${escH(key)}"><span class="qyl-l">الكل</span></label>` : ''}${hasDate ? `<div class="qyl-g"><span class="qyl-l">الفترة</span><select class="qyl-in qyl-per" data-on-change="qylSet" data-on-change-args="${qa([key,'per',QA.v])}">${QYL_PER.map(p=>`<option value="${p[0]}" ${p[0]===per?'selected':''}>${p[1]}</option>`).join('')}</select>${pick}</div>` : ''}
     ${big ? `<div class="qyl-g"><span class="qyl-l">العرض</span><select class="qyl-in qyl-size" data-on-change="qylSet" data-on-change-args="${qa([key,'size',QA.v])}">${QYL_SIZES.map(z=>`<option value="${z}" ${z===s.size?'selected':''}>${z}</option>`).join('')}</select></div>` : ''}
     ${kinds.length ? `<div class="qyl-g"><span class="qyl-l">النوع</span><select class="qyl-in qyl-kind" data-on-change="qylSet" data-on-change-args="${qa([key,'kind',QA.v])}"><option value="all">الكل</option>${kinds.map(([v,l])=>`<option value="${escH(v)}" ${s.kind===v?'selected':''}>${escH(l)}</option>`).join('')}</select></div>` : ''}
     ${canExp ? `<div class="qyl-g qyl-exp">${qyExportBtn('qyl:'+key)}</div>` : ''}`;
@@ -22366,7 +22394,7 @@ function qylApply(el, force){
       <button type="button" class="btn btn-ghost btn-sm qyl-pg" data-no-ico data-on-click="qylPage" data-on-click-args="${qa([key,1])}" ${s.page>=pages-1?'disabled':''}>التالي ←</button></div>` : '';
   const selInfo = selOn ? '<span class="qyl-selinfo" hidden></span>' : '';
   foot.innerHTML = `${pager || bulk || selInfo ? `<div class="qyl-nav${bulk || selInfo ? ' qyl-nav-bulk' : ''}${!pager && !bulk ? ' qyl-nav-sel' : ''}">${pager}${selInfo}${bulk}</div>` : ''}
-    ${!n ? `<div class="qyl-sum qyl-sum-q0 qyl-sum-none" style="--qn:0;--qe:${expCell?'auto':'0px'}"><div class="qyl-sc qyl-sc-h">لا توجد سجلات في ${escH(rg.label||'هذا العرض')}</div>${expCell}</div>`
+    ${!n ? `<div class="qyl-sum qyl-sum-q0 qyl-sum-none" style="--qn:0;--qe:${expCell?'auto':'0px'}"><div class="qyl-sc qyl-sc-h">${s.q ? `لا نتائج للبحث «${escH(s.q)}»` : `لا توجد سجلات في ${escH(rg.label||'هذا العرض')}`}</div>${expCell}</div>`
       : inTable ? '' : n > shown.length ? sumLine('المعروض', shown.length, sumShown, '') : ''}
     ${!n ? '' : inTable ? (expCell ? `<div class="qyl-sum qyl-sum-expo">${expCell}</div>` : '') : sumLine(hasDate ? 'إجمالي ' + rg.label : 'الإجمالي', n, sumAll, 'qyl-sum-all', expCell)}`;
   if(anchor.nextSibling) par.insertBefore(foot, anchor.nextSibling); else par.appendChild(foot);

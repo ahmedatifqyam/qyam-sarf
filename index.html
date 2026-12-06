@@ -2369,6 +2369,14 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   /* ===== qyl: شريط الفترة/العرض/التصدير وتذييل التنقل والمجاميع — موحّد في كل القوائم ===== */
   .qyl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
   .qyl-g{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  /* (1.71.0) مربع البحث في القائمة الموحّدة: أول الشريط من اليمين، يتقلص قبل أن يُسقط غيره لسطر جديد */
+  .qyl-qg{flex:0 1 280px;min-width:170px;}
+  /* (1.71.0) جدول الإيرادات المسجلة: الأرقام يميناً ولا تنكسر، وعمود الحذف ضيق ثابت على اليسار */
+  #app .rev-tbl td.num,#app .rev-tbl th.num{text-align:right;white-space:nowrap;}
+  #app .rev-tbl td.nowrap{white-space:nowrap;}
+  #app .rev-tbl td.t-act{width:1%;white-space:nowrap;text-align:left;}
+  #app .qyl-qg input.qy-search{width:100% !important;flex:1 1 auto !important;min-width:0;}
+  @media (max-width:699px){ .qyl-qg{flex:1 1 100%;min-width:0;} }
   .qyl-l{font-size:var(--fs-hint);font-weight:800;color:var(--muted);}
   .qyl-bar{flex-wrap:nowrap;}
   .qyl-bar .qyl-in{height:40px !important;min-height:40px;min-width:0;max-width:none !important;padding:0 10px;font-size:var(--fs-label);border-radius:8px;margin:0;}
