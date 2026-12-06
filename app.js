@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.78.0', APP_VERSION_DATE = '2026-12-06';
+const APP_VERSION = '1.79.0', APP_VERSION_DATE = '2026-12-06';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -21299,6 +21299,7 @@ function prjMoneyPanelHtml(p){
         <div class="f-sm"><label for="pjs_months">المدة (أشهر)</label><input id="pjs_months" type="number" min="1" value="${escH(String(p.months||''))}"></div>
         <div class="f-md"><label>&nbsp;</label><label class="chk-card pj-chk"><input id="pjs_open" type="checkbox" ${p.open_ended?'checked':''}><span>مفتوح بلا نهاية</span></label></div>
       </div>
+      ${prjCanFixValue() ? prjFixValueFields(p) : ''}
       <div class="uf-flex">
         <div class="f-lg"><label>&nbsp;</label><label class="chk-card pj-chk"><input id="pjs_prepay" type="checkbox" ${p.prepay?'checked':''}><span>يُسمح بالصرف قبل دفع العميل</span></label></div>
         <div class="f-sm"><label for="pjs_pct">بنسبة %</label><input id="pjs_pct" type="number" min="0" max="100" value="${escH(String(p.prepay_pct))}"></div>
@@ -21353,6 +21354,19 @@ function prjShareText(item, f){
   return escH(t) + (f && f.revenue > 0 ? ' · حصة المحصّل ' + fmtKWDHtml(f.profit) : '');
 }
 function prjSetEdit(){ state.prj.editSet = !state.prj.editSet; render(); }
+// (1.78.0) تصحيح قيمة المشروع الأصلية (خطأ إدخال أو استيراد) — لمدير النظام والمدير المالي، بسبب مكتوب يُحفظ في ملاحظات المشروع
+// وتُصحَّح معها قيمة وثيقته. التغيير الحقيقي المتفق عليه مع العميل يبقى بالملحق الموثّق.
+function prjCanFixValue(){ return !!state.user && ['admin','cfo'].includes(state.user.role); }
+function prjFixValueBase(p){ return Number(p.monthly_amount)>0 ? cxR3(Number(p.monthly_amount)) : prjBaseValue(p); }
+function prjFixValueFields(p){
+  const per = Number(p.monthly_amount)>0, inst = p.invoice_mode==='installments' && prjInst(p).length;
+  const lbl = per ? 'مبلغ الفترة الواحدة (' + (PRJ_EVERY[p.invoice_mode]||'كل شهر') + ')' : 'قيمة المشروع الأصلية';
+  return `<div class="uf-flex">
+        <div class="f-md"><label for="pjs_val">${lbl}</label><input id="pjs_val" type="text" inputmode="decimal" dir="ltr" value="${escH(prjFixValueBase(p).toFixed(3))}" ${inst ? 'disabled title="قيمة مشروع الدفعات = مجموع الدفعات: عدّلها من جدول الدفعات"' : 'title="لتصحيح خطأ إدخال فقط. التغيير المتفق عليه مع العميل يكون بملحق موثّق"'}></div>
+        <div class="f-xl"><label for="pjs_valwhy">سبب تصحيح القيمة</label><input id="pjs_valwhy" type="text" placeholder="مثلاً: خطأ في الاستيراد — القيمة الصحيحة في الفاتورة" ${inst ? 'disabled' : ''}></div>
+      </div>
+      <p class="file-hint">${inst ? 'قيمة مشروع الدفعات = مجموع الدفعات، فتُصحَّح من جدول الدفعات.' : 'تصحيح خطأ إدخال فقط (يُحفظ السبب في ملاحظات المشروع وتُصحَّح قيمة الوثيقة). الزيادة أو التخفيض المتفق عليه مع العميل يكون بملحق موثّق.'}</p>`;
+}
 async function prjSetSave(id){
   const g = k => document.getElementById('pjs_'+k);
   const open = g('open').checked, months = open ? null : (parseInt(g('months').value,10) || null);
@@ -21361,7 +21375,22 @@ async function prjSetSave(id){
   const row = {name:String(g('name').value||'').trim()||p.name, months, open_ended:open, prepay:g('prepay').checked, prepay_pct:Math.min(100, Math.max(0, Number(g('pct').value)||0)), start_date:g('start').value||p.start_date};
   if(g('route')){ row.amount_route = g('route').value==='center' ? 'center' : 'normal'; row.route_center_id = row.amount_route==='center' ? (g('center').value||null) : null;
     if(row.amount_route==='center' && !row.route_center_id){ fieldErr('#pjs_center','اختر المركز'); return; } }
-  if(Number(p.monthly_amount)>0 && months) row.value = cxR3(Number(p.monthly_amount)*prjPeriodsCount(months, prjPerStep(p.invoice_mode)||1));
+  // (1.78.0) تصحيح القيمة الأصلية
+  let fix = null;
+  if(prjCanFixValue() && g('val') && !g('val').disabled){
+    const nv = cxR3(cxN(g('val').value)), ov = prjFixValueBase(p);
+    if(!(nv > 0)){ fieldErr('#pjs_val','اكتب القيمة'); return; }
+    if(Math.abs(nv - ov) > 0.0005){
+      const why = String(g('valwhy').value||'').trim();
+      if(!why){ fieldErr('#pjs_valwhy','اكتب سبب تصحيح القيمة'); return; }
+      fix = {ov, nv, why};
+      if(Number(p.monthly_amount)>0) row.monthly_amount = nv; else row.value = nv;
+      const line = 'تصحيح القيمة من ' + fmtKWD(ov,{noUnit:true}) + ' إلى ' + fmtKWD(nv,{noUnit:true}) + ' — ' + why + ' — ' + (state.user.name||'') + ' ' + cxDate(cxToday());
+      row.notes = [String(p.notes||'').trim(), line].filter(Boolean).join('\n');
+    }
+  }
+  const perAmt = row.monthly_amount != null ? Number(row.monthly_amount) : Number(p.monthly_amount);
+  if(perAmt>0 && (months || row.monthly_amount != null)){ const mm = months || p.months; if(mm) row.value = cxR3(perAmt*prjPeriodsCount(mm, prjPerStep(p.invoice_mode)||1)); }
   if(p.invoice_mode==='installments' && prjInst(p).length){ const I = prjSetInstRead(p); if(!I) return; row.installments = I; }
   const it = (state.budgetItems||[]).find(b=>b.id===p.budget_item_id);
   let srow = null;
@@ -21373,6 +21402,10 @@ async function prjSetSave(id){
   }
   const r = await db.from('projects').update(row).eq('id', id);
   if(!(await dbCheck(r,'حفظ إعدادات المشروع'))) return;
+  if(fix && p.document_id){   // قيمة الوثيقة تتبع التصحيح (خطأ الإدخال نفسه)
+    const rd = await db.from('prj_documents').update({amount: fix.nv}).eq('id', p.document_id);
+    if(!(await dbCheck(rd,'تصحيح قيمة الوثيقة'))) return;
+  }
   if(srow && (srow.profit_mode!==(it.profit_mode||'none') || srow.profit_percent!==Number(it.profit_percent||0) || srow.profit_fixed!==Number(it.profit_fixed||0))){
     const rb = await db.from('budget_items').update(srow).eq('id', it.id);
     if(!(await dbCheck(rb,'حفظ نسبة الشركة'))) return;
