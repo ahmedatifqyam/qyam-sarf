@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.73.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.74.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -2893,7 +2893,7 @@ function pageLevel(key){
   return pageDefaultLevel(u.role, key);
 }
 function pageAtLeast(key, need){ return PAGE_LEVEL_RANK[pageLevel(key)] >= PAGE_LEVEL_RANK[need]; }
-const VIEW_PAGE_KEY = {wcontracts:'contracts', catalog:'projects', prjDocSoon:'projects', prjInvSoon:'projects', projects:'projects', project:'projects', contracts:'projects', contract:'projects', clients:'clients', suppliers:'suppliers', centerBooks:'centerBooks', centerBook:'centerBooks', gwImport:'gatewayImport', newCustody:'custody', custodyList:'custody', newRequest:'newreq', newRequestChoice:'newreq', analytics:'analytics', revenues:'revenues', recurring:'recurring', ledger:'ledger', budgetReport:'budgetReport', cancelledArchive:'cancelled'};
+const VIEW_PAGE_KEY = {prjReport:'projects', wcontracts:'contracts', catalog:'projects', prjDocSoon:'projects', prjInvSoon:'projects', projects:'projects', project:'projects', contracts:'projects', contract:'projects', clients:'clients', suppliers:'suppliers', centerBooks:'centerBooks', centerBook:'centerBooks', gwImport:'gatewayImport', newCustody:'custody', custodyList:'custody', newRequest:'newreq', newRequestChoice:'newreq', analytics:'analytics', revenues:'revenues', recurring:'recurring', ledger:'ledger', budgetReport:'budgetReport', cancelledArchive:'cancelled'};
 function viewAllowed(v){
   const u = state.user; if(!u || u.role==='admin') return true;
   if(v==='newRequest' && state.editingReqId) return pageLevel('editreq')!=='none';   // التعديل له صلاحيته الخاصة
@@ -7834,6 +7834,7 @@ function render(){
   else if(state.view==='ctrSoon') renderCtrSoon(app);
   else if(state.view==='projects') renderProjects(app);
   else if(state.view==='project') renderProject(app);
+  else if(state.view==='prjReport') renderPrjReport(app);
   else if(state.view==='contracts') renderContracts(app);
   else if(state.view==='contract') renderContract(app);
   else if(state.view==='wcontracts') renderWContracts(app);
@@ -20750,13 +20751,107 @@ function renderProject(app){
   const {p, d} = r, cl = p ? p.client_id : d.client_id;
   const st = p ? (p.status==='active' ? prjBadge('نشط','active') : prjBadge('مغلق','closed')) : prjBadge(PRJ_DOC_ST[d.status]||d.status, d.status);
   app.innerHTML = `
-    <div class="pj-top"><button class="btn btn-ghost btn-md" data-on-click="openProjects">← كل المشاريع</button>${prjNextHtml(p, d)}</div>
+    <div class="pj-top"><button class="btn btn-ghost btn-md" data-on-click="openProjects">← كل المشاريع</button>${p ? `<button class="btn btn-ghost btn-md" data-on-click="openPrjReport" data-on-click-args="${qa([p.id])}" title="تقرير المشروع: التواريخ والمبالغ والمدخلات والمخرجات والفواتير — للطباعة أو PDF أو Excel">${qi('download','qi-btn')}كشف المشروع</button>` : ''}${prjNextHtml(p, d)}</div>
     <h1 class="pj-h1">${escH(p ? p.name : d.title)} ${st}</h1>
     <p class="sub">${escH(prjClientName(cl)||'')}${d ? ' · ' + escH(prjDocTypeName(d.doc_type)) + ' ' + escH(d.doc_no) : ''}</p>
     ${state.prj.docForm ? prjDocFormHtml() : ''}
     ${state.prj.creqForm ? prjCreqFormHtml() : ''}
     ${d ? prjSecId(prjDocPanelHtml(d, p), 'pjsec-doc') : ''}
     ${p ? prjSecId(prjMoneyPanelHtml(p), 'pjsec-money') + prjSecId(prjAddPanelHtml(p), 'pjsec-add') + prjSecId(prjInvoicesPanelHtml(p), 'pjsec-inv') + prjSecId(prjExecPanelHtml(p), 'pjsec-exec') + prjSecId(prjClosePanelHtml(p), 'pjsec-close') : ''}`;
+}
+// ═══ (1.74.0) كشف المشروع: الرأس · التواريخ · الملخص المالي · المدخلات · المخرجات · الفواتير — طباعة/PDF وExcel
+function openPrjReport(pid){ state.prj.reportId = pid; state.view = 'prjReport'; render(); window.scrollTo(0,0); }
+function prjReqStText(r){ return r.isCancelled ? 'ملغى' : r.status==='completed' ? 'تم الصرف' : r.status==='rejected' ? 'مرفوض' : TAIL_FLOW.includes(r.status) ? 'جارٍ الصرف' : 'قيد الاعتماد'; }
+function prjReportData(p){
+  const d = prjDocOf(p), item = (state.budgetItems||[]).find(b=>b.id===p.budget_item_id), f = p.budget_item_id ? computeBudgetItemFigures(p.budget_item_id) : null;
+  const D = x => x ? dmyStr(String(x).slice(0,10)) : '—';
+  const endYm = (!p.open_ended && p.months && p.start_date) ? prjYmName(prjYmAdd(String(p.start_date).slice(0,7), Number(p.months)-1)) : (p.open_ended ? 'مفتوح بلا نهاية' : '—');
+  const info = [['المشروع', p.name], ['العميل', prjClientName(p.client_id || (d && d.client_id)) || '—'], ['الوثيقة', d ? prjDocTypeName(d.doc_type) + ' ' + (d.doc_no||'') : '—'],
+    ['بند الميزانية', item ? item.name : '—'], ['نسبة الشركة', item ? String(prjShareText(item, null)).replace(/<[^>]+>/g,'') : '—'], ['الحالة', p.status==='active' ? 'نشط' : 'مغلق'],
+    ['مسار المبلغ', p.amount_route==='center' ? 'تحويل إلى ' + (prjCenterName(p.route_center_id)||'—') : 'مشروع عادي — الصرف بطلبات صرف'], ['التنفيذ', PRJ_EXEC_ST[prjExecSt(p)] || '—']];
+  const dates = [['تاريخ الوثيقة', D(d && d.doc_date)], ['بداية التنفيذ', D(p.start_date)], ['المدة', p.open_ended ? 'مفتوح' : (p.months ? p.months + ' شهر' : '—')],
+    ['النهاية المتوقعة', endYm], ['اكتمال التنفيذ', D(p.exec_done_at)], ['الإغلاق', D(p.closed_at)]];
+  const val = prjValue(p), inc = prjIncome(p), sp = p.amount_route==='center' ? prjTransferred(p) : prjSpent(p);
+  const summary = [['قيمة المشروع الأصلية', prjBaseValue(p)], ['الملاحق الموثّقة', prjAddValue(p)], ['قيمة المشروع', val], ['المفوتر', prjInvoiced(p)], ['المحصّل من الفواتير', prjCollected(p)],
+    ['دخل الملاحق (اشتراكات ودعم وتحويلات)', prjAddIncome(p)], ['إجمالي الدخل', inc], ['حصة الشركة', f ? f.profit : 0],
+    [p.amount_route==='center' ? 'المحوَّل إلى المركز' : 'المصروف والمحجوز', sp], ['المتاح للصرف', f ? f.available : 0]];
+  // المدخلات
+  const ins = [];
+  prjInvs(p).forEach(i=>state.prj.collections.filter(c=>c.invoice_id===i.id).forEach(c=>ins.push({d:c.paid_on, t:'تحصيل فاتورة', w:'فاتورة ' + (i.inv_no||'—') + (c.method && REVENUE_SOURCE_LABELS[c.method] ? ' · ' + REVENUE_SOURCE_LABELS[c.method] : ''), a:Number(c.amount)||0, s:null})));
+  prjAdds(p).filter(a=>a.kind!=='doc' && a.status==='posted').forEach(a=>{
+    const from = a.from_project_id ? (state.prj.projects.find(x=>x.id===a.from_project_id)||{}).name : '';
+    const w = (a.kind==='support' || a.kind==='cash_sub') ? 'من ' + (a.donor_name||'') + (a.description ? ' — ' + a.description : '') : a.kind==='transfer' ? 'من «' + (from||'—') + '»' + (a.description ? ' — ' + a.description : '') : (a.description||'') + (Number(a.gateway_fee) ? ' · بعد رسوم البوابة ' + fmtKWDPlain(a.gateway_fee) : '');
+    ins.push({d:a.entry_date, t:(PRJ_ADD_KINDS[a.kind]||a.kind) + ' (' + prjAddNo(a) + ')', w, a:prjAddNet(a), s:Number(a.share_amount)||0});
+  });
+  ins.sort((x,y)=>String(x.d||'').localeCompare(String(y.d||'')));
+  // المخرجات
+  const outs = [];
+  prjReqs(p).filter(r=>r.status!=='rejected').forEach(r=>outs.push({d:r.createdAtRaw||r.dateGreg, t:r.requestType==='custody' ? 'طلب صرف عهدة' : r.amountRoute==='center' ? 'طلب تحويل لمركز' : 'طلب صرف', no:r.number||'—', w:r.reason||'', a:reqAmountOn(r, p.budget_item_id), st:prjReqStText(r)}));
+  prjCtrs(p).filter(t=>t.status==='posted').forEach(t=>outs.push({d:t.entry_date, t:'تحويل مباشر لمركز', no:'—', w:(prjCenterName(t.center_id)||'') + (t.reason ? ' — ' + t.reason : ''), a:Number(t.amount)||0, st:'سُجّل'}));
+  (state.prj.addenda||[]).filter(a=>a.kind==='transfer' && a.from_project_id===p.id && a.status==='posted' && !a.request_id).forEach(a=>outs.push({d:a.entry_date, t:'تحويل مباشر لمشروع', no:'—', w:'إلى «' + ((state.prj.projects.find(x=>x.id===a.project_id)||{}).name||'—') + '»' + (a.description ? ' — ' + a.description : ''), a:Number(a.amount)||0, st:'سُجّل'}));
+  outs.sort((x,y)=>String(x.d||'').localeCompare(String(y.d||'')));
+  const invs = prjInvs(p).slice().sort((a,b)=>String(a.inv_date||'').localeCompare(String(b.inv_date||''))).map(i=>{ const c = prjInvCollected(i); return {no:i.inv_no||'—', d:i.inv_date, a:Number(i.amount)||0, c, r:cxR3(Math.max(0, Number(i.amount||0) - c - prjSettles(i).reduce((t,x)=>t+Number(x.amount||0),0)))}; });
+  return {p, info, dates, summary, ins, outs, invs, inc, val, title:'كشف المشروع — ' + p.name};
+}
+function prjReportHtml(R, forPrint){
+  const kv = arr => `<div class="pr-kv">${arr.map(([l,v])=>`<div><span>${escH(l)}</span><b>${escH(String(v))}</b></div>`).join('')}</div>`;
+  const N = v => `<td class="${forPrint ? 'qp-n' : 'num'}">${fmtKWDHtml(v)}</td>`;
+  const tbl = (head, nums, rows, tot) => !rows.length ? '<div class="ct-empty">لا شيء بعد.</div>' : `<table class="${forPrint ? '' : 'exec-table pr-tbl'}"><thead><tr>${head.map((h,j)=>`<th${nums.includes(j) && !forPrint ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr class="${forPrint && i%2 ? 'qp-b' : ''}">${r.map((c,j)=>nums.includes(j) ? (c===null ? '<td>—</td>' : N(c)) : `<td>${escH(String(c==null?'':c))}</td>`).join('')}</tr>`).join('')}</tbody>${tot ? `<tfoot><tr class="pr-tot">${tot.map((c,j)=>nums.includes(j) && c!=='' ? N(c) : `<td><b>${escH(String(c))}</b></td>`).join('')}</tr></tfoot>` : ''}</table>`;
+  const sumOf = (L,k) => cxR3(L.reduce((t,x)=>t+(Number(x[k])||0),0));
+  const D = x => x ? dmyStr(String(x).slice(0,10)) : '—';
+  return `<div class="pr-sheet">
+    ${forPrint ? `<h1>${escH(R.title)}</h1><div class="qp-sub">${escH(qyCompanyName())} · طُبع ${dmyStr(qylToday())}</div>` : ''}
+    <h2>١ · بيانات المشروع</h2>${kv(R.info)}
+    <h2>٢ · التواريخ</h2>${kv(R.dates)}
+    <h2>٣ · الملخص المالي</h2>
+    ${tbl(['البيان','المبلغ'], [1], R.summary.map(([l,v])=>[l, v]), null)}
+    <div class="pj-val-words"><span class="tot-l">إجمالي الدخل</span><b class="tot-big">${fmtKWDHtml(R.inc)}</b>${totWordsHtml(R.inc)}</div>
+    <h2>٤ · المدخلات</h2>
+    ${tbl(['التاريخ','النوع','البيان','المبلغ','حصة الشركة'], [3,4], R.ins.map(x=>[D(x.d), x.t, x.w, x.a, x.s]), ['المجموع','','', sumOf(R.ins,'a'), sumOf(R.ins,'s')])}
+    <h2>٥ · المخرجات</h2>
+    ${tbl(['التاريخ','النوع','الرقم','البيان','الحالة','المبلغ'], [5], R.outs.map(x=>[D(x.d), x.t, x.no, x.w, x.st, x.a]), ['المجموع','','','','', sumOf(R.outs,'a')])}
+    <h2>٦ · الفواتير</h2>
+    ${tbl(['رقم الفاتورة','التاريخ','المبلغ','المحصّل','المتبقي'], [2,3,4], R.invs.map(x=>[x.no, D(x.d), x.a, x.c, x.r]), ['المجموع','', sumOf(R.invs,'a'), sumOf(R.invs,'c'), sumOf(R.invs,'r')])}
+  </div>`;
+}
+function renderPrjReport(app){
+  prjEnsure();
+  const p = (state.prj.projects||[]).find(x=>x.id===state.prj.reportId);
+  if(!p){ app.innerHTML = `<h1>كشف المشروع</h1><div class="card">${state.prj.loaded ? 'لم يُعثر على المشروع.' : 'جارٍ التحميل…'}</div>`; return; }
+  const R = prjReportData(p);
+  app.innerHTML = `<div class="pj-top"><button class="btn btn-ghost btn-md" data-on-click="prjReportBack">← المشروع</button>
+      <button class="btn btn-primary btn-md" data-on-click="prjReportPrint" title="طباعة الكشف أو حفظه PDF">طباعة / PDF</button>
+      <button class="btn btn-ghost btn-md" data-on-click="prjReportXlsx" title="ملف Excel بأوراق: الملخص والمدخلات والمخرجات والفواتير">Excel</button></div>
+    <h1>${escH(R.title)}</h1><p class="sub">${escH(qyCompanyName())} · ${dmyStr(qylToday())}</p>
+    <div class="card">${prjReportHtml(R, false)}</div>`;
+}
+function prjReportBack(){ state.view = 'project'; render(); window.scrollTo(0,0); }
+function prjReportPrint(){
+  const p = (state.prj.projects||[]).find(x=>x.id===state.prj.reportId); if(!p) return;
+  const R = prjReportData(p);
+  let box = document.getElementById('qylPrintSheet'); if(box) box.remove();
+  box = document.createElement('div'); box.id = 'qylPrintSheet'; box.dir = 'rtl'; box.innerHTML = prjReportHtml(R, true);
+  document.body.appendChild(box); document.body.classList.add('printing-qyl');
+  const t0 = document.title; document.title = qylFileName({title:R.title});
+  const done = () => { document.body.classList.remove('printing-qyl'); const b = document.getElementById('qylPrintSheet'); if(b) b.remove(); document.title = t0; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(()=>{ window.print(); setTimeout(()=>{ if(document.body.classList.contains('printing-qyl') && !window.matchMedia('print').matches) done(); }, 1500); }, 150);
+}
+async function prjReportXlsx(){
+  const p = (state.prj.projects||[]).find(x=>x.id===state.prj.reportId); if(!p) return;
+  const R = prjReportData(p);
+  let X; try{ X = await qylLoadXlsx(); }catch(e){ showToast('تعذّر تحميل أداة Excel','error'); return; }
+  const D = x => x ? dmyStr(String(x).slice(0,10)) : '';
+  const sub = qyCompanyName() + ' · ' + p.name;
+  const sum = (L,k) => cxR3(L.reduce((t,x)=>t+(Number(x[k])||0),0));
+  const wb = qyXlsBook(X);
+  const add = (name, o) => X.utils.book_append_sheet(wb, qyXlsSheet(X, Object.assign({sub}, o)), name);
+  add('الملخص', {title:R.title, head:['البيان','القيمة'], numIdx:new Set([1]), rows:[...R.info, ...R.dates].map(r=>({cells:r}))
+    .concat(R.summary.map(([l,v])=>({cells:[l, v]})))});
+  add('المدخلات', {title:'المدخلات — ' + p.name, head:['التاريخ','النوع','البيان','المبلغ','حصة الشركة'], numIdx:new Set([3,4]), rows:R.ins.map(x=>({cells:[D(x.d), x.t, x.w, x.a, x.s==null ? '' : x.s]})), tot:['المجموع','','', sum(R.ins,'a'), sum(R.ins,'s')]});
+  add('المخرجات', {title:'المخرجات — ' + p.name, head:['التاريخ','النوع','الرقم','البيان','الحالة','المبلغ'], numIdx:new Set([5]), rows:R.outs.map(x=>({cells:[D(x.d), x.t, x.no, x.w, x.st, x.a]})), tot:['المجموع','','','','', sum(R.outs,'a')]});
+  add('الفواتير', {title:'الفواتير — ' + p.name, head:['رقم الفاتورة','التاريخ','المبلغ','المحصّل','المتبقي'], numIdx:new Set([2,3,4]), rows:R.invs.map(x=>({cells:[x.no, D(x.d), x.a, x.c, x.r]})), tot:['المجموع','', sum(R.invs,'a'), sum(R.invs,'c'), sum(R.invs,'r')]});
+  X.writeFile(wb, qylFileName({title:R.title}) + '.xlsx');
 }
 function prjSecId(html, id){ return String(html||'').replace('<div class="card', '<div id="' + id + '" class="card');
 }

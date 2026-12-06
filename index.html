@@ -2379,6 +2379,21 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #app .cus-tbl td.num,#app .cus-tbl th.num{text-align:right;white-space:nowrap;}
   #app .cus-tbl td.nowrap{white-space:nowrap;}
   #app .cus-tbl td.t-act{width:1%;white-space:nowrap;text-align:left;}
+  /* (1.74.0) كشف المشروع */
+  .pr-sheet h2{font-size:var(--fs-h3);margin:18px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--line);}
+  .pr-sheet h2:first-of-type{margin-top:4px;}
+  .pr-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 16px;}
+  .pr-kv > div{display:flex;flex-direction:column;gap:2px;} .pr-kv span{font-size:var(--fs-label);color:var(--muted);font-weight:700;} .pr-kv b{font-weight:700;}
+  #app .pr-tbl td.num,#app .pr-tbl th.num{text-align:right;white-space:nowrap;}
+  #app .pr-tbl tfoot td{font-weight:800;border-top:2px solid var(--ink-text);}
+  @media print{
+    #qylPrintSheet .pr-sheet h2{font-size:14px;color:#1F3A5F;margin:12px 0 6px;border-bottom:1px solid #1F3A5F;padding-bottom:3px;}
+    #qylPrintSheet .pr-kv{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 12px;}
+    #qylPrintSheet .pr-kv span{color:#555;font-size:11px;} #qylPrintSheet .pr-kv b{font-size:12px;}
+    #qylPrintSheet .pr-sheet table{margin-bottom:6px;page-break-inside:auto;} #qylPrintSheet .pr-sheet tr{page-break-inside:avoid;}
+    #qylPrintSheet .pr-tot td{font-weight:800;background:#E3EAF3;}
+    #qylPrintSheet .pj-val-words{margin:4px 0 8px;} #qylPrintSheet .ct-empty{color:#777;margin:4px 0;}
+  }
   #app .cus-tbl tbody tr[data-on-click]:hover td{background:var(--paper-2);}
   #app .qyl-qg input.qy-search{width:100% !important;flex:1 1 auto !important;min-width:0;}
   @media (max-width:699px){ .qyl-qg{flex:1 1 100%;min-width:0;} }
