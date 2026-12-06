@@ -711,8 +711,10 @@
   .list-item{
     display:flex;justify-content:space-between;align-items:center;gap:12px;
     padding:16px;border:2px solid var(--line);border-radius:8px;margin-bottom:10px;background:var(--card);
-    cursor:pointer;flex-wrap:wrap;
+    cursor:pointer;flex-wrap:nowrap;
   }
+  /* (1.70.1) أزرار البطاقة في مكان ثابت على يسارها مهما طال النص: لا تنزل تحته */
+  .list-item > div:not(.li-main):last-child{flex:0 0 auto;align-self:center;}
   .list-item:hover{border-color:var(--blue);}
   /* النص يبدأ ملاصقاً لما قبله (الصورة) على اليمين ويأخذ المساحة الباقية، لا في منتصف البطاقة */
   .list-item > .li-main{flex:1 1 auto;min-width:0;text-align:start;}
