@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.76.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.76.1', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -20132,7 +20132,7 @@ function prjAddFormHtml(p){
     <h3 class="uf-h">${ed ? 'تعديل الملحق' : 'ملحق جديد'}</h3>
     <div class="uf-flex"><div class="f-lg"><label for="pjad_kind">نوع الملحق</label><select id="pjad_kind" data-on-change="prjAddKind" data-on-change-args="${qa([QA.v])}" ${ed?'disabled':''}>${kinds}</select></div></div>
     ${body}
-    <div class="cx-actions"><button class="btn btn-primary btn-md" id="pjAddBtn" data-on-click="prjAddSave" ${k==='gateway' && !(state.prj.gwPend||[]).length ? 'disabled' : ''}>${btnTxt}</button><button class="btn btn-ghost btn-sm" data-on-click="prjAddClose">إلغاء</button>${ed ? prjFileBtn(f.file_path, f.file_name, 'الملف الحالي') : ''}</div>
+    <div class="cx-actions"><button class="btn btn-primary btn-md" id="pjAddBtn" data-on-click="prjAddSave" ${k==='gateway' && !ed && !(state.prj.gwPend||[]).length ? 'disabled' : ''}>${btnTxt}</button><button class="btn btn-ghost btn-sm" data-on-click="prjAddClose">إلغاء</button>${ed ? prjFileBtn(f.file_path, f.file_name, 'الملف الحالي') : ''}</div>
   </div>`;
 }
 async function prjAddGwLoad(){
