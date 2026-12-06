@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.74.1', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.75.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -19981,7 +19981,9 @@ function prjAddPanelHtml(p){
       a.kind==='doc' && a.status==='approved' && Number(a.amount)>0 && ed && act && !state.prj.invForm ? `<button class="btn btn-ghost btn-sm" data-on-click="prjInvNewAdd" data-on-click-args="${qa([p.id, a.id])}" title="تسجيل فاتورة هذا الملحق بصورتيها">+ فاتورة الملحق</button>` : '',
       a.kind==='doc' && !canc && ed && act && !f ? `<button class="btn btn-ghost btn-sm" data-on-click="prjAddEdit" data-on-click-args="${qa([a.id])}" title="البيان والمبلغ والتاريخ والملف">تعديل</button>` : '',
       a.kind==='doc' && !canc && ed && act && !invs.length ? `<button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjAddDecide" data-on-click-args="${qa([a.id,'cancelled'])}" title="إلغاء الملحق (يبقى ظاهراً)">إلغاء</button>` : '',
-      a.kind!=='doc' && !canc && fin && !a.request_id ? `<button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjAddCancel" data-on-click-args="${qa([a.id])}" title="يعكس قيد الدخل في الدفتر ولا يحذفه">إلغاء</button>` : ''
+      a.kind!=='doc' && !canc && fin && !a.request_id && act && !f ? `<button class="btn btn-ghost btn-sm" data-on-click="prjAddEditIncome" data-on-click-args="${qa([a.id])}" title="التاريخ والبيان والدافع وحصة الشركة${['support','cash_sub'].includes(a.kind) ? ' والمبلغ' : ''}">تعديل</button>` : '',
+      a.kind!=='doc' && !canc && fin && !a.request_id ? `<button class="btn btn-ghost btn-sm pj-act-x" data-on-click="prjAddCancel" data-on-click-args="${qa([a.id])}" title="يعكس قيد الدخل في الدفتر ولا يحذفه">إلغاء</button>` : '',
+      canc && state.user.role==='admin' ? `<button class="btn btn-reject btn-sm" data-on-click="prjAddPurge" data-on-click-args="${qa([a.id])}" title="حذف الملحق الملغى نهائياً — لمدير النظام فقط">حذف نهائي</button>` : ''
     ].join('');
     return `<tr class="${canc?'cat-off':''}"><td data-label="الرقم"><b>${prjAddNo(a)}</b></td><td data-label="التاريخ">${cxDate(a.entry_date)}</td><td data-label="النوع">${escH(PRJ_ADD_KINDS[a.kind]||a.kind)}</td>
       <td data-label="البيان">${escH(what)}${invs.length ? `<div class="file-hint">فواتيره: ${invs.map(i=>escH(i.inv_no||'—')).join('، ')}</div>` : ''}${canc && a.cancel_reason ? `<div class="file-hint">سبب الإلغاء: ${escH(a.cancel_reason)}</div>` : ''}</td>
@@ -20009,7 +20011,7 @@ function prjAddDefaults(p){
 function prjAddOpen(pid, kind, amount){
   const p = state.prj.projects.find(x=>x.id===pid); if(!p) return;
   if(kind!=='doc' && !prjAddCanIncome()) kind = 'doc';
-  state.prj.addForm = {pid, kind, amount:amount||'', date:cxToday(), change_type:'increase', smode:'item', sval:'', method:'cash', sel:{}, desc: amount ? 'ملحق يغطي تجاوز قيمة المشروع' : ''};
+  state.prj.addForm = {pid, kind, amount:amount||'', date:cxToday(), change_type:'increase', smode:'', sval:'', method:'cash', sel:{}, desc: amount ? 'ملحق يغطي تجاوز قيمة المشروع' : ''};
   state.prj.invForm = null; render();
   if(kind==='gateway') prjAddGwLoad();
   setTimeout(()=>{ const el = document.getElementById('pjad_kind'); if(el) el.scrollIntoView({behavior:'smooth', block:'nearest'}); }, 60);
@@ -20019,6 +20021,22 @@ function prjAddEdit(id){
   state.prj.addForm = {id:a.id, pid:a.project_id, kind:'doc', amount:String(Math.abs(Number(a.amount||0))||''), date:a.entry_date, change_type:a.change_type, desc:a.description||'', file_path:a.file_path, file_name:a.file_name, sel:{}};
   render();
 }
+// (1.75.0) تعديل ملحق دخل مسجّل (للمالية): يفتح النموذج بقيمه الحالية
+function prjAddEditIncome(id){
+  const a = (state.prj.addenda||[]).find(x=>x.id===id); if(!a) return;
+  state.prj.addForm = {id:a.id, pid:a.project_id, kind:a.kind, amount:String(Number(a.amount||0)), date:a.entry_date, desc:a.description||'', donor:a.donor_name||'', phone:a.donor_phone||'',
+    smode:a.share_mode||'', sval:Number(a.share_value) ? String(a.share_value) : '', method:a.method||'cash', file_path:a.file_path, file_name:a.file_name, sel:{}};
+  state.prj.invForm = null; render();
+  setTimeout(()=>{ const el = document.getElementById('pjad_kind'); if(el) el.scrollIntoView({behavior:'smooth', block:'nearest'}); }, 60);
+}
+// (1.75.0) حذف نهائي لملحق ملغى — لمدير النظام فقط (كالفواتير الملغاة)؛ قيود الدفتر وعكسها تبقى
+async function prjAddPurge(id){
+  const a = (state.prj.addenda||[]).find(x=>x.id===id); if(!a) return;
+  if(!confirm('حذف الملحق ' + prjAddNo(a) + ' نهائياً؟ لا يمكن التراجع. قيود الدفتر وعكسها تبقى كما هي.')) return;
+  const r = await db.from('prj_addenda').delete().eq('id', id);
+  if(!(await dbCheck(r, 'حذف الملحق'))) return;
+  showToast('حُذف الملحق نهائياً','success'); await prjLoad();
+}
 function prjAddClose(){ state.prj.addForm = null; render(); }
 function prjAddSync(){
   const f = state.prj.addForm; if(!f) return;
@@ -20027,17 +20045,21 @@ function prjAddSync(){
 }
 function prjAddKind(v){ prjAddSync(); const f = state.prj.addForm; if(!f) return; f.kind = v; render(); if(v==='gateway') prjAddGwLoad(); }
 function prjAddRefresh(){ prjAddSync(); render(); }
-function prjAddShareHtml(p){
-  const f = state.prj.addForm, m = f.smode||'item';
-  return `<div class="f-md"><label for="pjad_smode">حصة الشركة</label><select id="pjad_smode" data-on-change="prjAddRefresh">${PRJ_SHARE_MODES.map(([k,l])=>`<option value="${k}" ${m===k?'selected':''}>${l}</option>`).join('')}</select></div>
-    <div class="f-sm"><label for="pjad_sval">${m==='fixed' ? 'المبلغ' : 'النسبة %'}</label><input id="pjad_sval" type="text" inputmode="decimal" dir="ltr" value="${escH(String(f.sval||''))}" ${['item','none'].includes(m) ? 'disabled title="' + escH(m==='item' ? prjAddDefaults(p) : 'بلا حصة') + '"' : ''}></div>`;
+// (1.75.0) حصة الشركة في ملاحق الدخل إلزامية الاختيار: تبدأ «— اختر —» ويظهر مقدارها قبل الحفظ
+function prjAddShareHtml(p, base){
+  const f = state.prj.addForm, m = f.smode||'';
+  const b = base!=null ? base : cxN(f.amount);
+  return `<div class="f-md"><label for="pjad_smode">حصة الشركة</label><select id="pjad_smode" data-on-change="prjAddRefresh"><option value="" ${!m?'selected':''}>— اختر —</option>${PRJ_SHARE_MODES.map(([k,l])=>`<option value="${k}" ${m===k?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="f-sm"><label for="pjad_sval">${m==='fixed' ? 'المبلغ' : 'النسبة %'}</label><input id="pjad_sval" type="text" inputmode="decimal" dir="ltr" value="${escH(String(f.sval||''))}" data-on-change="prjAddRefresh" ${!m || ['item','none'].includes(m) ? 'disabled title="' + escH(m==='item' ? prjAddDefaults(p) : m==='none' ? 'بلا حصة' : 'اختر نوع الحصة أولاً') + '"' : ''}></div>
+    <div class="f-md"><label>&nbsp;</label><div class="file-hint">${m ? 'حصة الشركة: <b>' + fmtKWDHtml(prjAddShareCalc(p, b)) + '</b>' : '<b style="color:var(--red);">اختر حصة الشركة</b>'}</div></div>`;
 }
 function prjAddShareCalc(p, base){
-  const f = state.prj.addForm, m = f.smode||'item', v = cxN(f.sval);
-  if(m==='none') return 0; if(m==='pct') return shareMarkup(base, 'percent', Math.min(100, Math.max(0, v)), 0); if(m==='fixed') return shareMarkup(base, 'fixed', 0, v);
+  const f = state.prj.addForm, m = f.smode||'', v = cxN(f.sval);
+  if(!m || m==='none') return 0; if(m==='pct') return shareMarkup(base, 'percent', Math.min(100, Math.max(0, v)), 0); if(m==='fixed') return shareMarkup(base, 'fixed', 0, v);
   // (1.73.0) «كنسبة البند» بالزيادة فقط: الثابت يُؤخذ مرة واحدة للمشروع — مثل qy_item_share في الخادم (بناء-٣٩)
   const it = (state.budgetItems||[]).find(b=>b.id===p.budget_item_id);
-  const prev = cxR3((state.budgetRevenues||[]).filter(r=>r.budget_item_id===p.budget_item_id).reduce((t,r)=>t+(Number(r.amount)||0),0));
+  const own = f.id ? ((state.prj.addenda||[]).find(x=>x.id===f.id)||{}).revenue_id : null;
+  const prev = cxR3((state.budgetRevenues||[]).filter(r=>r.budget_item_id===p.budget_item_id && r.id!==own).reduce((t,r)=>t+(Number(r.amount)||0),0));
   return cxR3(Math.max(0, itemShareOn(it, prev + Math.max(0, base)) - itemShareOn(it, prev)));
 }
 function prjAddFormHtml(p){
@@ -20046,7 +20068,15 @@ function prjAddFormHtml(p){
   const others = state.prj.projects.filter(x=>x.id!==p.id && x.company_id===p.company_id && x.budget_item_id);
   const mode = prjCo().prjTransferMode==='request' ? 'request' : 'direct';
   let body = '';
-  if(k==='doc'){
+  if(ed && (k==='gateway' || k==='transfer')){
+    const a0 = (state.prj.addenda||[]).find(x=>x.id===f.id)||{};
+    body = `<div class="uf-flex">
+      <div class="f-md"><label>المبلغ (د.ك)</label><input type="text" dir="ltr" value="${escH(fmtKWDPlain(prjAddNet(a0)))}" disabled title="${k==='gateway' ? 'مجموع حركات البوابة المضمومة؛ لتغييره ألغِ الملحق واضمم الحركات من جديد' : 'لتغيير مبلغ التحويل ألغِه وسجّله من جديد'}"></div>
+      <div class="f-md"><label for="pjad_date">التاريخ</label><input id="pjad_date" type="date" value="${escH(f.date||cxToday())}"></div>
+      <div class="f-xl"><label for="pjad_desc">البيان</label><input id="pjad_desc" type="text" value="${escH(f.desc||'')}"></div>
+    </div>
+    <div class="uf-flex">${prjAddShareHtml(p, prjAddNet(a0))}</div>`;
+  } else if(k==='doc'){
     body = `<div class="uf-flex">
       <div class="f-md"><label for="pjad_change_type">التغيير</label><select id="pjad_change_type">${Object.entries(PRJ_ADD_CHANGE).map(([v,l])=>`<option value="${v}" ${f.change_type===v?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="f-md"><label for="pjad_amount">التغيّر في القيمة (د.ك)</label><input id="pjad_amount" type="text" inputmode="decimal" dir="ltr" value="${escH(String(f.amount||''))}" placeholder="صفر للتمديد"></div>
@@ -20062,11 +20092,11 @@ function prjAddFormHtml(p){
     body = `<div class="uf-flex">
       <div class="f-lg"><label for="pjad_donor">${cash ? 'اسم المشترك (الدافع)' : 'اسم الداعم'}</label><input id="pjad_donor" type="text" value="${escH(f.donor||'')}"></div>
       <div class="f-md"><label for="pjad_phone">الهاتف</label><input id="pjad_phone" type="tel" dir="ltr" value="${escH(f.phone||'')}"></div>
-      <div class="f-md"><label for="pjad_amount">المبلغ (د.ك)</label><input id="pjad_amount" type="text" inputmode="decimal" dir="ltr" value="${escH(String(f.amount||''))}"></div>
+      <div class="f-md"><label for="pjad_amount">المبلغ (د.ك)</label><input id="pjad_amount" type="text" inputmode="decimal" dir="ltr" value="${escH(String(f.amount||''))}" data-on-change="prjAddRefresh"></div>
       <div class="f-md"><label for="pjad_date">التاريخ</label><input id="pjad_date" type="date" value="${escH(f.date||cxToday())}"></div>
     </div>
     <div class="uf-flex">
-      ${cash ? '' : `<div class="f-md"><label for="pjad_method">طريقة الدفع</label><select id="pjad_method">${Object.entries(REVENUE_SOURCE_LABELS).map(([v,l])=>`<option value="${v}" ${f.method===v?'selected':''}>${l}</option>`).join('')}</select></div>`}
+      ${cash || ed ? '' : `<div class="f-md"><label for="pjad_method">طريقة الدفع</label><select id="pjad_method">${Object.entries(REVENUE_SOURCE_LABELS).map(([v,l])=>`<option value="${v}" ${f.method===v?'selected':''}>${l}</option>`).join('')}</select></div>`}
       ${prjAddShareHtml(p)}
       <div class="f-lg"><label for="pjad_file">سند القبض (اختياري)</label><input id="pjad_file" type="file" accept="application/pdf,image/*"></div>
     </div>
@@ -20117,7 +20147,23 @@ async function prjAddSave(){
   const f = state.prj.addForm, p = f && state.prj.projects.find(x=>x.id===f.pid); if(!p) return;
   const btn = document.getElementById('pjAddBtn'), busy = on => { if(btn){ btn.disabled = on; if(on) btn.textContent = '…'; } };
   const amount = cxR3(cxN(f.amount)), smode = f.smode||'item', sval = cxN(f.sval)||0;
+  const shareShown = f.kind!=='doc' && !(f.kind==='transfer' && !f.id && prjCo().prjTransferMode==='request');
+  if(shareShown && !f.smode){ fieldErr('#pjad_smode','اختر حصة الشركة'); return; }
   if(['pct','fixed'].includes(smode) && !(sval>0) && f.kind!=='doc'){ fieldErr('#pjad_sval', smode==='pct' ? 'اكتب النسبة' : 'اكتب المبلغ'); return; }
+  // (1.75.0) تعديل ملحق دخل مسجّل
+  if(f.id && f.kind!=='doc'){
+    const a0 = (state.prj.addenda||[]).find(x=>x.id===f.id); if(!a0) return;
+    const amtEd = ['support','cash_sub'].includes(f.kind);
+    if(amtEd && !(amount>0)){ fieldErr('#pjad_amount','اكتب المبلغ'); return; }
+    if(amtEd && !String(f.donor||'').trim()){ fieldErr('#pjad_donor','اكتب اسم الدافع'); return; }
+    busy(true);
+    const fi = prjFileOf('pjad_file'), up = fi ? await prjUpload(fi, 'receipts') : null;
+    const r = await db.rpc('qy_prj_income_edit', {p_id:f.id, p_date:f.date||a0.entry_date, p_amount:amtEd ? amount : null, p_desc:String(f.desc||'').trim(), p_payer:amtEd ? String(f.donor).trim() : null, p_phone:amtEd ? String(f.phone||'').trim() : null,
+      p_file_path:up?up.path:null, p_file_name:up?up.name:null, p_share_mode:smode, p_share_value:sval});
+    if(!(await dbCheck(r, 'تعديل الملحق'))){ if(up) db.storage.from('attachments').remove([up.path]).catch(()=>{}); busy(false); return; }
+    showToast('حُفظ تعديل الملحق' + (a0.amount!=amount || a0.entry_date!==f.date ? ' وأُعيد قيده في الدفتر' : ''),'success');
+    state.prj.addForm = null; await prjAfterIncome(); await prjLoad(); return;
+  }
   try{
     if(f.kind==='doc'){
       if(f.change_type!=='extend' && !(amount>0)){ fieldErr('#pjad_amount','اكتب مبلغ التغيّر'); return; }
