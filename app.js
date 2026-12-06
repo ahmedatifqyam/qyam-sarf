@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.76.1', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.76.3', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -20850,16 +20850,16 @@ function prjReportHtml(R, forPrint){
   const D = x => x ? dmyStr(String(x).slice(0,10)) : '—';
   return `<div class="pr-sheet">
     ${forPrint ? `<h1>${escH(R.title)}</h1><div class="qp-sub">${escH(qyCompanyName())} · طُبع ${dmyStr(qylToday())}</div>` : ''}
-    <h2>١ · بيانات المشروع</h2>${kv(R.info)}
-    <h2>٢ · التواريخ</h2>${kv(R.dates)}
-    <h2>٣ · الملخص المالي</h2>
+    <h2>1 · بيانات المشروع</h2>${kv(R.info)}
+    <h2>2 · التواريخ</h2>${kv(R.dates)}
+    <h2>3 · الملخص المالي</h2>
     ${tbl(['البيان','المبلغ'], [1], R.summary.map(([l,v])=>[l, v]), null)}
     <div class="pj-val-words"><span class="tot-l">إجمالي الدخل</span><b class="tot-big">${fmtKWDHtml(R.inc)}</b>${totWordsHtml(R.inc)}</div>
-    <h2>٤ · المدخلات</h2>
+    <h2>4 · المدخلات</h2>
     ${tbl(['التاريخ','النوع','البيان','المبلغ','حصة الشركة'], [3,4], R.ins.map(x=>[D(x.d), x.t, x.w, x.a, x.s]), ['المجموع','','', sumOf(R.ins,'a'), sumOf(R.ins,'s')])}
-    <h2>٥ · المخرجات</h2>
+    <h2>5 · المخرجات</h2>
     ${tbl(['التاريخ','النوع','الرقم','البيان','الحالة','المبلغ'], [5], R.outs.map(x=>[D(x.d), x.t, x.no, x.w, x.st, x.a]), ['المجموع','','','','', sumOf(R.outs,'a')])}
-    <h2>٦ · الفواتير</h2>
+    <h2>6 · الفواتير</h2>
     ${tbl(['رقم الفاتورة','التاريخ','المبلغ','المحصّل','المتبقي'], [2,3,4], R.invs.map(x=>[x.no, D(x.d), x.a, x.c, x.r]), ['المجموع','', sumOf(R.invs,'a'), sumOf(R.invs,'c'), sumOf(R.invs,'r')])}
   </div>`;
 }
@@ -20893,7 +20893,9 @@ function prjReportPrint(){
 function prjReportDocxDoc(docx, R, company, printed){
   const {Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, ShadingType, BorderStyle, PageOrientation} = docx;
   const FONT = {ascii:'Times New Roman', hAnsi:'Times New Roman', cs:'Times New Roman', eastAsia:'Times New Roman'};
-  const run = (text, size, o) => new TextRun(Object.assign({text:String(text==null?'':text), font:FONT, size, sizeComplexScript:size, rightToLeft:true}, o||{}));
+  // علامات عزل الاتجاه (LRI/RLI/PDI…) تُستعمل على الشاشة وتظهر في Word مربعات عند إظهار علامات التنسيق: تُحذف من الملف
+  const clean = t => String(t==null?'':t).replace(/[\u2066-\u2069\u202A-\u202E]/g, '');
+  const run = (text, size, o) => new TextRun(Object.assign({text:clean(text), font:FONT, size, sizeComplexScript:size, rightToLeft:true}, o||{}));
   const para = (children, o) => new Paragraph(Object.assign({bidirectional:true, alignment:AlignmentType.START, children}, o||{}));
   const amtRuns = (v, size, bold) => {
     const n = Number(v)||0, neg = n < 0, s = Math.abs(n).toFixed(3), [i, f] = s.split('.');
@@ -20933,14 +20935,14 @@ function prjReportDocxDoc(docx, R, company, printed){
     para([run('كشف المشروع', 60, {bold:true, color:'1F3A5F'})], {alignment:AlignmentType.CENTER, spacing:{after:80}}),
     para([run(R.p.name, 44, {bold:true})], {alignment:AlignmentType.CENTER, spacing:{after:60}}),
     para([run(company + ' · ' + String(printed).replace(/-/g,'\u200F-\u200F'), 36)], {alignment:AlignmentType.CENTER, spacing:{after:240}}),
-    h('١ · بيانات المشروع'), kv(R.info),
-    h('٢ · التواريخ'), kv(R.dates),
-    h('٣ · الملخص المالي'), table(['البيان','المبلغ'], [1], R.summary.map(([l,v])=>[l, v]), null),
+    h('1 · بيانات المشروع'), kv(R.info),
+    h('2 · التواريخ'), kv(R.dates),
+    h('3 · الملخص المالي'), table(['البيان','المبلغ'], [1], R.summary.map(([l,v])=>[l, v]), null),
     para([run('إجمالي الدخل: ', 32, {bold:true}), ...amtRuns(R.inc, 32, true), run(' د.ك', 32, {bold:true})], {spacing:{before:160, after:60}}),
     R.words ? para([run(R.words, 28)]) : gap(),
-    h('٤ · المدخلات'), R.ins.length ? table(['التاريخ','النوع','البيان','المبلغ','حصة الشركة'], [3,4], R.ins.map(x=>[D(x.d), x.t, x.w, x.a, x.s==null ? '' : x.s]), ['المجموع','','', sum(R.ins,'a'), sum(R.ins,'s')]) : para([run('لا شيء بعد.', 28)]),
-    h('٥ · المخرجات'), R.outs.length ? table(['التاريخ','النوع','الرقم','البيان','الحالة','المبلغ'], [5], R.outs.map(x=>[D(x.d), x.t, x.no, x.w, x.st, x.a]), ['المجموع','','','','', sum(R.outs,'a')]) : para([run('لا شيء بعد.', 28)]),
-    h('٦ · الفواتير'), R.invs.length ? table(['رقم الفاتورة','التاريخ','المبلغ','المحصّل','المتبقي'], [2,3,4], R.invs.map(x=>[x.no, D(x.d), x.a, x.c, x.r]), ['المجموع','', sum(R.invs,'a'), sum(R.invs,'c'), sum(R.invs,'r')]) : para([run('لا شيء بعد.', 28)])
+    h('4 · المدخلات'), R.ins.length ? table(['التاريخ','النوع','البيان','المبلغ','حصة الشركة'], [3,4], R.ins.map(x=>[D(x.d), x.t, x.w, x.a, x.s==null ? '' : x.s]), ['المجموع','','', sum(R.ins,'a'), sum(R.ins,'s')]) : para([run('لا شيء بعد.', 28)]),
+    h('5 · المخرجات'), R.outs.length ? table(['التاريخ','النوع','الرقم','البيان','الحالة','المبلغ'], [5], R.outs.map(x=>[D(x.d), x.t, x.no, x.w, x.st, x.a]), ['المجموع','','','','', sum(R.outs,'a')]) : para([run('لا شيء بعد.', 28)]),
+    h('6 · الفواتير'), R.invs.length ? table(['رقم الفاتورة','التاريخ','المبلغ','المحصّل','المتبقي'], [2,3,4], R.invs.map(x=>[x.no, D(x.d), x.a, x.c, x.r]), ['المجموع','', sum(R.invs,'a'), sum(R.invs,'c'), sum(R.invs,'r')]) : para([run('لا شيء بعد.', 28)])
   ];
   return new Document({
     styles:{default:{document:{run:{font:FONT, size:28, sizeComplexScript:28, rightToLeft:true}, paragraph:{}}}},
