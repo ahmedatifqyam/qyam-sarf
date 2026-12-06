@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.76.3', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.77.0', APP_VERSION_DATE = '2026-12-06';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -770,7 +770,7 @@ async function loadAll(){
   state.resetRequests  = d(16).map(r=>({id:r.id, phone:r.phone, userId:r.user_id, companyId:r.company_id,
     status:r.status, requestedAt:r.requested_at, handledBy:r.handled_by, handledAt:r.handled_at}));
   state.pagePerms = d(17);
-  await Promise.all([loadPagePermsCenter(), loadRecurring(), mergeUserPrivate(), loadPeopleNames(), loadMyCompanyNames(), loadCustodies(), loadAvatars(), loadCxLight()]);
+  await Promise.all([loadPagePermsCenter(), loadPagePermsUser(), loadRecurring(), mergeUserPrivate(), loadPeopleNames(), loadMyCompanyNames(), loadCustodies(), loadAvatars(), loadCxLight()]);
   loadBudgetSums();
   try{ prjLoad(); }catch(e){}
   try{ wcLoad(); }catch(e){}
@@ -2840,6 +2840,25 @@ function pageDefaultLevel(role, key){
 function pageExplicitRow(key, role, companyId){
   return (state.pagePerms||[]).find(p=>p.company_id===companyId && p.role===role && p.page_key===key) || null;
 }
+// استثناء موظف واحد بعينه (أعلى أولوية من كل ما سواه — مطابق لـ qy_page_row): يسري على هذا الشخص فقط ولا يمسّ صلاحية دوره لغيره
+function pageUserExplicitRow(key, userId, companyId){
+  return (state.pagePermsUser||[]).find(p=>p.company_id===companyId && p.user_id===userId && p.page_key===key) || null;
+}
+async function loadPagePermsUser(){
+  try{ const r = await db.from('page_permissions_user').select('*'); if(!r.error) state.pagePermsUser = r.data||[]; }catch(e){}
+}
+// صلاحية صفحة لأي مستخدم (وليس المستخدم الحالي وحده) — تُستخدم في شاشة «صلاحيات موظف واحد»، وفي ignoreUserOverride:true لمعرفة ما يرثه من دوره فقط
+function pageLevelForUser(u, key, companyId, opts){
+  if(!u) return 'none';
+  if(u.role==='admin') return 'full';
+  opts = opts || {};
+  if(!opts.ignoreUserOverride){
+    const ur = pageUserExplicitRow(key, u.id, companyId);
+    if(ur) return ur.level;
+  }
+  const lv = pageRowLevel(u.role, key, companyId, permCenterUnit(u));
+  return lv || pageDefaultLevel(u.role, key);
+}
 // (1.40.0) صلاحيات المراكز: تُضبط لكل دور على «كل المراكز» ('*') أو مركز بعينه، وتسري على موظفي المراكز فقط
 async function loadPagePermsCenter(){
   try{ const r = await db.from('page_permissions_center').select('*'); if(!r.error) state.pagePermsCenter = r.data||[]; }catch(e){}
@@ -2883,6 +2902,8 @@ function pageLevel(key){
   const u = state.user; if(!u) return 'none';
   if(u.role==='admin') return 'full';
   const co = state.currentCompanyId || u.companyId;
+  const ur = pageUserExplicitRow(key, u.id, co);   // استثناء هذا الموظف تحديداً: أعلى أولوية، قبل المركز والدور
+  if(ur) return ur.level;
   const lv = pageRowLevel(u.role, key, co, permCenterUnit(myUserRow()));
   if(lv) return lv;
   // مستخدم غير مالي مُنح صلاحية إنشاء القوالب أو وصله تنبيه قالب
@@ -11143,7 +11164,7 @@ function renderAdmin(app){
 
     roles: renderRolesPanel(),
     admins: renderAdminsPanel(),
-    permissions: renderPermissionsPanel(),
+    permissions: renderPermissionsTab(),
     recCreators: renderRecCreatorsPanel(),
     recNotify: renderRecNotifyPanel(),
     users: `${resetRequestsBannerHtml()}    <div class="card" style="margin-top:28px;">
@@ -14425,8 +14446,8 @@ function permAllRoles(){
 // الشركة التي تُضبط صلاحياتها (تُختار داخل الصفحة؛ الافتراضي الشركة الحالية)
 function permCo(){ const c = state.permCo; return (c && state.companies.some(x=>x.id===c)) ? c : state.currentCompanyId; }
 function permPickCo(id){
-  if(Object.keys(state.permDraft||{}).length && !confirm('لديك تغييرات غير محفوظة لهذه الشركة. تجاهلها والانتقال؟')){ render(); return; }
-  state.permCo = id; state.permDraft = {}; state.permScope = ''; render();
+  if(permDirty() && !confirm('لديك تغييرات غير محفوظة لهذه الشركة. تجاهلها والانتقال؟')){ render(); return; }
+  state.permCo = id; state.permDraft = {}; state.permScope = ''; state.permUserId = ''; state.permUserDraft = {}; render();
 }
 // (1.40.0) النطاق: '' الشركة كلها · '*' كل المراكز · مركز بعينه
 function permCenters(co){ return (state.centers||[]).filter(c=>c.companyId===co && c.kind==='center').sort(_byUnit); }
@@ -14466,6 +14487,112 @@ function permSetAll(key, val){
   render();
 }
 function permReset(){ state.permDraft = {}; render(); }
+// التبديل بين «حسب الدور» و«موظف واحد» (استثناء فوق صلاحية دوره)
+function permDirty(){ return Object.keys(state.permDraft||{}).length>0 || Object.keys(state.permUserDraft||{}).length>0; }
+function permSetTab(t){
+  if(permDirty() && !confirm('لديك تغييرات غير محفوظة. تجاهلها والانتقال؟')){ render(); return; }
+  state.permTab = t; state.permDraft = {}; state.permUserDraft = {}; render();
+}
+function renderPermissionsTab(){
+  const t = state.permTab==='user' ? 'user' : 'role';
+  return `
+    <div class="actions-row no-print" style="margin-top:28px;">
+      <button type="button" class="btn ${t==='role'?'btn-primary':'btn-ghost'} btn-md" data-on-click="permSetTab" data-on-click-args="${qa(['role'])}">حسب الدور</button>
+      <button type="button" class="btn ${t==='user'?'btn-primary':'btn-ghost'} btn-md" data-on-click="permSetTab" data-on-click-args="${qa(['user'])}">موظف واحد</button>
+    </div>
+    ${t==='role' ? renderPermissionsPanel() : renderPermissionsUserPanel()}`;
+}
+// قائمة موظفي شركة بعينها (بلا مدير نظام)، مجمّعين كقائمة «عرض كمستخدم» نفسها
+function permUsersList(co){ return usersTreeOrder((state.users||[]).filter(u=>u.role!=='admin' && userHasCompany(u, co))); }
+function permUserOptionsHtml(co){
+  const rows = permUsersList(co), coName = (state.companies.find(c=>c.id===co)||{}).nameAr || 'الشركة';
+  const head = t => `<option disabled>── ${escH(t)} ──</option>`;
+  let last = '', html = '';
+  rows.forEach(({u, group})=>{
+    if(group!==last){ html += head(group==='gen' ? 'مستخدمون عامّون' : group==='sus' ? 'موقوفون' : coName); last = group; }
+    const unit = u.centerId ? ' (' + ((state.centers.find(c=>c.id===u.centerId)||{}).name||'') + ')' : '';
+    const nOver = (state.pagePermsUser||[]).filter(x=>x.company_id===co && x.user_id===u.id).length;
+    html += `<option value="${escH(u.id)}" ${u.id===state.permUserId?'selected':''}>${escH(u.name + ' — ' + ((u.jobTitle||'').trim() || findRole(u.role).name) + unit + (group==='sus' ? ' (موقوف)' : ''))}${nOver ? ' · '+nOver+' مخصّص' : ''}</option>`;
+  });
+  return html;
+}
+function permUser(){
+  const co = permCo(), list = permUsersList(co);
+  if(state.permUserId && list.some(r=>r.u.id===state.permUserId)) return (state.users||[]).find(x=>x.id===state.permUserId) || null;
+  return (list[0]||{}).u || null;
+}
+function permPickUser(id){
+  if(permDirty() && !confirm('لديك تغييرات غير محفوظة لهذا الموظف. تجاهلها والانتقال؟')){ render(); return; }
+  state.permUserId = id; state.permUserDraft = {}; render();
+}
+// المستوى الموروث من دور الموظف نفسه (يتجاهل أي استثناء مضبوط له حالياً)
+function permUserInherited(key){ const u = permUser(); return u ? pageLevelForUser(u, key, permCo(), {ignoreUserOverride:true}) : 'none'; }
+function permUserDraftLevel(key){
+  const d = state.permUserDraft || {}; if(d[key] !== undefined) return d[key];
+  const u = permUser(); return u ? pageLevelForUser(u, key, permCo()) : 'none';
+}
+function permSetUser(key, val){ state.permUserDraft = state.permUserDraft || {}; state.permUserDraft[key] = val; render(); }
+function permUserReset(){ state.permUserDraft = {}; render(); }
+function renderPermissionsUserPanel(){
+  const co = permCo(), coName = (state.companies.find(c=>c.id===co)||{}).nameAr || '';
+  const list = permUsersList(co);
+  if(!list.length) return `<div class="card" style="margin-top:16px;"><h2>صلاحيات موظف واحد — ${escH(coName)}</h2><p class="sub">لا يوجد موظفون في هذه الشركة بعد.</p></div>`;
+  const u = permUser();
+  const dirty = Object.keys(state.permUserDraft||{}).length > 0;
+  const nOver = u ? (state.pagePermsUser||[]).filter(x=>x.company_id===co && x.user_id===u.id).length : 0;
+  const rowsHtml = PAGE_CATALOG.map(p=>{
+    const cur = permUserDraftLevel(p.key), def = permUserInherited(p.key);
+    return `<div class="perm-row${cur!==def?' perm-custom':''}"><span class="perm-lbl" title="${escH(p.hint)}">${escH(p.label)}</span><select data-on-change="permSetUser" data-on-change-args="${qa([(''+(p.key)), QA.v])}" title="${escH(p.hint)}">${PAGE_LEVELS.map(([v,l])=>`<option value="${v}" ${cur===v?'selected':''}>${l}${v===def?' (يتبع دوره)':''}</option>`).join('')}</select></div>`;
+  }).join('');
+  return `
+    <div class="card" style="margin-top:16px;"><h2>صلاحيات موظف واحد — ${escH(coName)}</h2>
+      <div class="pj-row cx-srow perm-top">
+        <div class="pf grow1"><label>الشركة</label>
+          <select data-on-change="permPickCo" data-on-change-args="${qa([QA.v])}">${state.companies.map(c=>`<option value="${escH(c.id)}" ${c.id===co?'selected':''}>${escH(c.nameAr)}</option>`).join('')}</select></div>
+        <div class="pf grow1"><label>الموظف</label>
+          <select data-on-change="permPickUser" data-on-change-args="${qa([QA.v])}">${permUserOptionsHtml(co)}</select></div>
+      </div>
+      ${u ? `
+      <div class="perm-ex">
+        <div class="perm-ex-t"><div>استثناء يسري على <b>${escH(u.name)}</b> وحده فوق صلاحية دوره «${escH(findRole(u.role).name)}» — لا يمسّ زملاءه في الدور نفسه ولا دوره بشكل عام. «يتبع دوره» = نفس ما يراه بقية زملائه في دوره الآن.</div></div>
+        ${nOver ? `<button type="button" class="btn btn-ghost btn-md" data-on-click="permUserClearAll" title="يحذف كل استثناءات هذا الموظف فيعود لصلاحية دوره بالكامل">إلغاء كل الاستثناءات (${nOver})</button>` : ''}
+      </div>
+      <p class="perm-note">ملاحظة: هذه الصلاحيات تتحكم في ظهور الصفحات والأزرار. أما البيانات المالية نفسها فتحميها قاعدة البيانات للأدوار المالية فقط.</p>
+      <div class="perm-grid">${rowsHtml}</div>
+      <p class="sub" style="font-size:var(--fs-hint);margin:8px 0 0;">الإطار البرتقالي = استثناء مختلف عمّا يتبعه من دوره. يُحفظ بزر «حفظ الصلاحيات» بعد تأكيد كلمة مرورك.</p>
+      <div id="permSaveBarUser" class="actions-row">
+        <button class="btn btn-primary btn-md" data-perm-btn ${dirty?'':'disabled'} data-on-click="savePagePermsUser" title="يحفظ التغييرات بعد تأكيد كلمة مرورك">حفظ الصلاحيات</button>
+        <button class="btn btn-ghost btn-md" data-perm-btn ${dirty?'':'disabled'} data-on-click="permUserReset" title="يتجاهل التغييرات غير المحفوظة">تراجع</button>
+      </div>` : ''}
+    </div>`;
+}
+async function savePagePermsUser(){
+  const u = permUser(); if(!u) return;
+  const d = state.permUserDraft || {}, keys = Object.keys(d);
+  if(!keys.length){ showToast('لا تغييرات للحفظ'); return; }
+  const co = permCo();
+  if(!(await reauthModal('تأكيد حفظ الصلاحيات','ستتغير الصفحات التي يراها «'+escH(u.name)+'» وحده فور الحفظ.','حفظ'))) return;
+  const ups = [], dels = [];
+  keys.forEach(key=>{
+    const lv = d[key];
+    if(lv === permUserInherited(key)) dels.push(key); else ups.push({company_id:co, user_id:u.id, page_key:key, level:lv, updated_by:state.user.name, updated_at:new Date().toISOString()});
+  });
+  if(ups.length){ const r = await db.from('page_permissions_user').upsert(ups, {onConflict:'company_id,user_id,page_key'}); if(!(await dbCheck(r,'حفظ الصلاحيات'))) return; }
+  for(const key of dels){ const r = await db.from('page_permissions_user').delete().eq('company_id',co).eq('user_id',u.id).eq('page_key',key); if(!(await dbCheck(r,'حفظ الصلاحيات'))) return; }
+  await loadPagePermsUser();
+  state.permUserDraft = {};
+  showToast('حُفظت صلاحيات «'+u.name+'»','success'); render();
+}
+async function permUserClearAll(){
+  const u = permUser(); if(!u) return;
+  const co = permCo();
+  if(!(await reauthModal('إلغاء كل استثناءات '+u.name,'سيعود «'+escH(u.name)+'» لصلاحية دوره بالكامل، وتُحذف كل استثناءاته الخاصة.','إلغاء الاستثناءات'))) return;
+  const r = await db.from('page_permissions_user').delete().eq('company_id',co).eq('user_id',u.id);
+  if(!(await dbCheck(r,'إلغاء الاستثناءات'))) return;
+  await loadPagePermsUser();
+  state.permUserDraft = {};
+  showToast('أُلغيت كل استثناءات «'+u.name+'»','success'); render();
+}
 function renderPermissionsPanel(){
   const roles = permAllRoles(), co = permCo(), sc = permScope(), cents = permCenters(co);
   const coName = (state.companies.find(c=>c.id===co)||{}).nameAr || '';
@@ -14485,7 +14612,7 @@ function renderPermissionsPanel(){
     return `<div class="perm-row${cur!==def?' perm-custom':''}"><span class="perm-lbl" title="${escH(p.hint)}">${escH(p.label)}</span><select data-on-change="permSet" data-on-change-args="${qa([(''+pr), (''+(p.key)), QA.v])}" title="${escH(p.hint)}">${PAGE_LEVELS.map(([v,l])=>`<option value="${v}" ${cur===v?'selected':''}>${l}${v===def?(sc?' (موروث)':' (افتراضي)'):''}</option>`).join('')}</select></div>`;
   }).join('');
   return `
-    <div class="card" style="margin-top:28px;"><h2>صلاحيات الصفحات — ${escH(coName)}${sc ? ' · '+escH(scName) : ''}</h2>
+    <div class="card" style="margin-top:16px;"><h2>صلاحيات الصفحات — ${escH(coName)}${sc ? ' · '+escH(scName) : ''}</h2>
       <div class="pj-row cx-srow perm-top">
         <div class="pf grow1"><label>الشركة</label>
           <select data-on-change="permPickCo" data-on-change-args="${qa([QA.v])}">${state.companies.map(c=>`<option value="${escH(c.id)}" ${c.id===co?'selected':''}>${escH(c.nameAr)}</option>`).join('')}</select></div>
