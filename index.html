@@ -2459,7 +2459,11 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #qylPrintSheet{display:none;}
   @media print{
     body.printing-qyl > *:not(#qylPrintSheet){display:none !important;}
-    body.printing-qyl #qylPrintSheet{display:block !important;color:#000;background:var(--card);font-size:12px;direction:rtl;text-align:right;}
+    /* (1.76.0) هامش 12 ملم لكل التصدير PDF وكشف المشروع (صفحة مسمّاة) — لا يغلب هامش الصفر لورقة الطلب */
+    @page qp{size:A4;margin:12mm;}
+    @page pg{size:A4;margin:12mm;}
+    body.printing-page #app{page:pg;}
+    body.printing-qyl #qylPrintSheet{page:qp;display:block !important;color:#000;background:var(--card);font-size:12px;direction:rtl;text-align:right;}
     #qylPrintSheet h1{font-size:18px;margin:0 0 4px;} #qylPrintSheet .qp-sub{color:var(--text);margin-bottom:10px;}
     #qylPrintSheet table{width:100%;border-collapse:collapse;}
     #qylPrintSheet{-webkit-print-color-adjust:exact;print-color-adjust:exact;}

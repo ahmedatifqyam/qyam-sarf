@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.75.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.76.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -3645,6 +3645,9 @@ function maybeIntroduceMoreMenu(){
 async function topPrint(){
   if(state.view==='detail' && state.activeReqId){ await openPrintPreview(state.activeReqId); setTimeout(()=>window.print(), 500); return; }
   if(state.view==='orgTree' && typeof printOrgTree==='function'){ printOrgTree(); return; }   // الشجرة لها تجهيز خاص (A4 صفحة واحدة)
+  // (1.76.0) طباعة أي صفحة أخرى بهامش 12 ملم (ورقة الطلب وحدها بلا هامش لأن الترويسة صفحة كاملة)
+  document.body.classList.add('printing-page');
+  window.addEventListener('afterprint', ()=>document.body.classList.remove('printing-page'), {once:true});
   window.print();
 }
 // ترتيب المستخدمين كما في الشجرة: العامّون أولاً، ثم الجذور حسب المستوى، وتحت كل مدير موظفوه — يعيد [{u, depth, group}]
@@ -20867,7 +20870,8 @@ function renderPrjReport(app){
   const R = prjReportData(p);
   app.innerHTML = `<div class="pj-top"><button class="btn btn-ghost btn-md" data-on-click="prjReportBack">← المشروع</button>
       <button class="btn btn-primary btn-md" data-on-click="prjReportPrint" title="طباعة الكشف أو حفظه PDF">طباعة / PDF</button>
-      <button class="btn btn-ghost btn-md" data-on-click="prjReportXlsx" title="ملف Excel بأوراق: الملخص والمدخلات والمخرجات والفواتير">Excel</button></div>
+      <button class="btn btn-ghost btn-md" data-on-click="prjReportXlsx" title="ملف Excel بأوراق: الملخص والمدخلات والمخرجات والفواتير">Excel</button>
+      <button class="btn btn-ghost btn-md" data-on-click="prjReportDocx" title="ملف Word من اليمين لليسار بخط Times New Roman">Word</button></div>
     <h1>${escH(R.title)}</h1><p class="sub">${escH(qyCompanyName())} · ${dmyStr(qylToday())}</p>
     <div class="card">${prjReportHtml(R, false)}</div>`;
 }
@@ -20882,6 +20886,78 @@ function prjReportPrint(){
   const done = () => { document.body.classList.remove('printing-qyl'); const b = document.getElementById('qylPrintSheet'); if(b) b.remove(); document.title = t0; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   setTimeout(()=>{ window.print(); setTimeout(()=>{ if(document.body.classList.contains('printing-qyl') && !window.matchMedia('print').matches) done(); }, 1500); }, 150);
+}
+// (1.76.0) كشف المشروع إلى Word — دالة نقية تُستدعى بمكتبة docx (في المتصفح window.docx)، تعيد Document
+// القواعد: Times New Roman على w:ascii و w:cs، المقاسات بأنصاف النقاط على sz و szCs، جداول visuallyRightToLeft،
+// فقرات bidirectional + محاذاة START، والفلس أصغر من الرقم الصحيح
+function prjReportDocxDoc(docx, R, company, printed){
+  const {Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, ShadingType, BorderStyle, PageOrientation} = docx;
+  const FONT = {ascii:'Times New Roman', hAnsi:'Times New Roman', cs:'Times New Roman', eastAsia:'Times New Roman'};
+  const run = (text, size, o) => new TextRun(Object.assign({text:String(text==null?'':text), font:FONT, size, sizeComplexScript:size, rightToLeft:true}, o||{}));
+  const para = (children, o) => new Paragraph(Object.assign({bidirectional:true, alignment:AlignmentType.START, children}, o||{}));
+  const amtRuns = (v, size, bold) => {
+    const n = Number(v)||0, neg = n < 0, s = Math.abs(n).toFixed(3), [i, f] = s.split('.');
+    const ip = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return [run((neg ? '-' : '') + ip, size, {bold, rightToLeft:false}), run('.' + f, size - 4, {bold, rightToLeft:false})];
+  };
+  // التاريخ يُقرأ من اليمين: اليوم ثم الشهر ثم السنة (علامات RLM بين الأجزاء كما في النظام)
+  const D = x => x ? String(x).slice(0,10).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3\u200F-\u200F$2\u200F-\u200F$1') : '—';
+  const border = {style:BorderStyle.SINGLE, size:4, color:'D6DCE4'};
+  const borders = {top:border, bottom:border, left:border, right:border};
+  const cell = (children, o) => new TableCell(Object.assign({children, borders, margins:{top:60, bottom:60, left:100, right:100}}, o||{}));
+  const shade = fill => ({type:ShadingType.CLEAR, color:'auto', fill});
+  const T = 24;   // 12pt للجداول
+  // جدول بيانات: head = أسماء الأعمدة بالترتيب المنطقي (الأول = أقصى اليمين)، nums = فهارس أعمدة المبالغ
+  const table = (head, nums, rows, tot) => {
+    const hdr = new TableRow({tableHeader:true, children: head.map(h=>cell([para([run(h, T, {bold:true, color:'FFFFFF'})], {alignment:AlignmentType.CENTER})], {shading:shade('1F3A5F')}))});
+    const body = rows.map((r,ri)=>new TableRow({children: r.map((c,j)=>cell([para(nums.includes(j) && c!==null && c!=='' ? amtRuns(c, T, false) : [run(c==null||c==='' ? '—' : c, T)])], ri%2 ? {shading:shade('EEF3F9')} : {}))}));
+    const foot = tot ? [new TableRow({children: tot.map((c,j)=>cell([para(nums.includes(j) && c!=='' ? amtRuns(c, T, true) : [run(c, T, {bold:true})])], {shading:shade('E3EAF3')}))})] : [];
+    return new Table({visuallyRightToLeft:true, width:{size:100, type:WidthType.PERCENTAGE}, rows:[hdr, ...body, ...foot]});
+  };
+  // بيانات «الاسم: القيمة» في جدول من أربعة أعمدة (اسم، قيمة، اسم، قيمة)
+  const kv = arr => {
+    const rows = [];
+    for(let i = 0; i < arr.length; i += 2){
+      const pair = [arr[i], arr[i+1]].filter(Boolean);
+      const cells = [];
+      pair.forEach(([l,v])=>{ cells.push(cell([para([run(l, T, {bold:true})])], {shading:shade('EEF3F9'), width:{size:20, type:WidthType.PERCENTAGE}})); cells.push(cell([para([run(v, T)])], {width:{size:30, type:WidthType.PERCENTAGE}})); });
+      while(cells.length < 4) cells.push(cell([para([run('', T)])]));
+      rows.push(new TableRow({children:cells}));
+    }
+    return new Table({visuallyRightToLeft:true, width:{size:100, type:WidthType.PERCENTAGE}, rows});
+  };
+  const h = text => para([run(text, 40, {bold:true, color:'1F3A5F'})], {spacing:{before:320, after:140}});
+  const gap = () => para([run('', 28)], {spacing:{after:0}});
+  const sum = (L,k) => Math.round(L.reduce((t,x)=>t+(Number(x[k])||0),0)*1000)/1000;
+  const children = [
+    para([run('كشف المشروع', 60, {bold:true, color:'1F3A5F'})], {alignment:AlignmentType.CENTER, spacing:{after:80}}),
+    para([run(R.p.name, 44, {bold:true})], {alignment:AlignmentType.CENTER, spacing:{after:60}}),
+    para([run(company + ' · ' + String(printed).replace(/-/g,'\u200F-\u200F'), 36)], {alignment:AlignmentType.CENTER, spacing:{after:240}}),
+    h('١ · بيانات المشروع'), kv(R.info),
+    h('٢ · التواريخ'), kv(R.dates),
+    h('٣ · الملخص المالي'), table(['البيان','المبلغ'], [1], R.summary.map(([l,v])=>[l, v]), null),
+    para([run('إجمالي الدخل: ', 32, {bold:true}), ...amtRuns(R.inc, 32, true), run(' د.ك', 32, {bold:true})], {spacing:{before:160, after:60}}),
+    R.words ? para([run(R.words, 28)]) : gap(),
+    h('٤ · المدخلات'), R.ins.length ? table(['التاريخ','النوع','البيان','المبلغ','حصة الشركة'], [3,4], R.ins.map(x=>[D(x.d), x.t, x.w, x.a, x.s==null ? '' : x.s]), ['المجموع','','', sum(R.ins,'a'), sum(R.ins,'s')]) : para([run('لا شيء بعد.', 28)]),
+    h('٥ · المخرجات'), R.outs.length ? table(['التاريخ','النوع','الرقم','البيان','الحالة','المبلغ'], [5], R.outs.map(x=>[D(x.d), x.t, x.no, x.w, x.st, x.a]), ['المجموع','','','','', sum(R.outs,'a')]) : para([run('لا شيء بعد.', 28)]),
+    h('٦ · الفواتير'), R.invs.length ? table(['رقم الفاتورة','التاريخ','المبلغ','المحصّل','المتبقي'], [2,3,4], R.invs.map(x=>[x.no, D(x.d), x.a, x.c, x.r]), ['المجموع','', sum(R.invs,'a'), sum(R.invs,'c'), sum(R.invs,'r')]) : para([run('لا شيء بعد.', 28)])
+  ];
+  return new Document({
+    styles:{default:{document:{run:{font:FONT, size:28, sizeComplexScript:28, rightToLeft:true}, paragraph:{}}}},
+    sections:[{properties:{page:{size:{width:11906, height:16838, orientation:PageOrientation.PORTRAIT}, margin:{top:1134, bottom:1134, left:1134, right:1134}}}, children}]
+  });
+}
+async function qyLoadDocx(){
+  if(window.docx && window.docx.Packer) return window.docx;
+  await new Promise((ok, ko)=>{ const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/docx@9.16.2/dist/index.iife.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+  return window.docx;
+}
+async function prjReportDocx(){
+  const p = (state.prj.projects||[]).find(x=>x.id===state.prj.reportId); if(!p) return;
+  const R = prjReportData(p); R.words = Number(R.inc) > 0 ? amountToArabicWords(R.inc) : '';
+  let X; try{ X = await qyLoadDocx(); }catch(e){ showToast('تعذّر تحميل أداة Word','error'); return; }
+  const blob = await X.Packer.toBlob(prjReportDocxDoc(X, R, qyCompanyName(), String(qylToday()).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3-$2-$1')));
+  qylDownload(blob, qylFileName({title:R.title}) + '.docx');
 }
 async function prjReportXlsx(){
   const p = (state.prj.projects||[]).find(x=>x.id===state.prj.reportId); if(!p) return;
