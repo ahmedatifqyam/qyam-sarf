@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.72.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.73.0', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -19942,7 +19942,7 @@ function prjTransferReq(pid){
 // ═════════════ (1.54.0) ملاحق المشروع ومصادر دخله ═════════════
 // كل ما يدخل المشروع بعد وثيقته الأصلية «ملحق» له نوع: موثّق (يغيّر القيمة وله فواتيره)،
 // دعم أو تبرع، تحويل من مشروع آخر، اشتراكات بوابة الدفع. ملاحق الدخل يقيّدها الخادم في البند والدفتر.
-const PRJ_ADD_KINDS = {doc:'ملحق موثّق', support:'دعم أو تبرع', transfer:'تحويل من مشروع', gateway:'اشتراكات بوابة الدفع'};
+const PRJ_ADD_KINDS = {doc:'ملحق موثّق', support:'دعم أو تبرع', transfer:'تحويل من مشروع', gateway:'اشتراكات بوابة الدفع', cash_sub:'اشتراكات نقداً'};
 const PRJ_ADD_CHANGE = {increase:'زيادة', decrease:'تخفيض', extend:'تمديد مدة'};
 const PRJ_ADD_ST = {pending:['بانتظار موافقة العميل','sent'], approved:['معتمد','ok'], rejected:['رفضه العميل','rejected'], posted:['مسجّل','ok'], cancelled:['ملغى','cancelled']};
 const PRJ_SHARE_MODES = [['item','كنسبة البند'],['pct','نسبة %'],['fixed','مبلغ محدد'],['none','بلا حصة']];
@@ -19964,18 +19964,18 @@ function prjAddCanIncome(){ return isFinanceUser(); }
 function prjAddPanelHtml(p){
   const L = prjAdds(p), fin = prjAddCanIncome(), ed = prjAddCanDoc(), act = p.status==='active', f = state.prj.addForm;
   const base = prjBaseValue(p), addv = prjAddValue(p), val = prjValue(p), col = prjCollected(p);
-  const gw = prjAddIncome(p,'gateway'), tr = prjAddIncome(p,'transfer'), sup = prjAddIncome(p,'support'), inc = prjIncome(p);
+  const gwOnly = prjAddIncome(p,'gateway'), cs = prjAddIncome(p,'cash_sub'), gw = cxR3(gwOnly + cs), tr = prjAddIncome(p,'transfer'), sup = prjAddIncome(p,'support'), inc = prjIncome(p);
   const sp = p.amount_route==='center' ? prjTransferred(p) : prjSpent(p), rest = cxR3(inc - sp), over = prjOverrun(p);
   const rows = L.map(a=>{
     const st = PRJ_ADD_ST[a.status] || [a.status,'none'], canc = a.status==='cancelled';
     const from = a.from_project_id ? (state.prj.projects.find(x=>x.id===a.from_project_id)||{}).name : '';
     const what = a.kind==='doc' ? (PRJ_ADD_CHANGE[a.change_type]||'') + (a.description ? ' — ' + a.description : '')
-      : a.kind==='support' ? 'من ' + (a.donor_name||'') + (a.donor_phone ? ' · ' + a.donor_phone : '') + (a.description ? ' — ' + a.description : '')
+      : (a.kind==='support' || a.kind==='cash_sub') ? 'من ' + (a.donor_name||'') + (a.donor_phone ? ' · ' + a.donor_phone : '') + (a.description ? ' — ' + a.description : '')
       : a.kind==='transfer' ? 'من «' + (from||'—') + '»' + (a.request_id ? ' بطلب صرف' : '') + (a.description ? ' — ' + a.description : '')
       : (a.description||'') + (Number(a.gateway_fee) ? ' · رسوم البوابة ' + fmtKWDPlain(a.gateway_fee) : '');
     const invs = a.kind==='doc' ? state.prj.invoices.filter(i=>i.addendum_id===a.id && i.status!=='cancelled') : [];
     const acts = [
-      prjFileBtn(a.file_path, a.file_name, a.kind==='support' ? 'سند القبض' : 'الملف'),
+      prjFileBtn(a.file_path, a.file_name, (a.kind==='support' || a.kind==='cash_sub') ? 'سند القبض' : 'الملف'),
       a.kind==='doc' && a.status==='pending' && ed && act ? `<button class="btn btn-primary btn-sm" data-on-click="prjAddDecide" data-on-click-args="${qa([a.id,'approved'])}" title="وافق العميل على الملحق فتتغير قيمة المشروع">وافق العميل</button><button class="btn btn-ghost btn-sm" data-on-click="prjAddDecide" data-on-click-args="${qa([a.id,'rejected'])}" title="رفض العميل الملحق">رفضه العميل</button>` : '',
       a.kind==='doc' && a.status==='approved' && Number(a.amount)>0 && ed && act && !state.prj.invForm ? `<button class="btn btn-ghost btn-sm" data-on-click="prjInvNewAdd" data-on-click-args="${qa([p.id, a.id])}" title="تسجيل فاتورة هذا الملحق بصورتيها">+ فاتورة الملحق</button>` : '',
       a.kind==='doc' && !canc && ed && act && !f ? `<button class="btn btn-ghost btn-sm" data-on-click="prjAddEdit" data-on-click-args="${qa([a.id])}" title="البيان والمبلغ والتاريخ والملف">تعديل</button>` : '',
@@ -19990,13 +19990,13 @@ function prjAddPanelHtml(p){
       ${acts.trim() ? `<tr class="pj-actrow${canc?' cat-off':''}"><td colspan="7"><div class="pj-acts-w">${acts}</div></td></tr>` : ''}`;
   }).join('');
   return `<div class="card cx-panel">
-    <div class="cx-panel-h"><h2>الملاحق ومصادر الدخل</h2>${act && (ed || fin) && !f ? `<button class="btn btn-primary btn-md" data-on-click="prjAddOpen" data-on-click-args="${qa([p.id, fin ? 'support' : 'doc', ''])}" title="ملحق موثّق، أو دعم، أو تحويل من مشروع، أو اشتراكات بوابة الدفع">+ ملحق</button>` : ''}</div>
+    <div class="cx-panel-h"><h2>الملاحق ومصادر الدخل</h2>${act && (ed || fin) && !f ? `<button class="btn btn-primary btn-md" data-on-click="prjAddOpen" data-on-click-args="${qa([p.id, fin ? 'support' : 'doc', ''])}" title="ملحق موثّق، أو دعم، أو تحويل من مشروع، أو اشتراكات (بوابة الدفع أو نقداً)">+ ملحق</button>` : ''}</div>
     ${over > 0 && act ? `<div class="pj-due">⚠️ تجاوز قيمة المشروع: المصروف أكبر من القيمة والدخل بـ ${fmtKWDHtml(over)} — أضف ملحقاً يغطي الفرق.${ed && !f ? ` <button class="btn btn-primary btn-sm" data-on-click="prjAddOpen" data-on-click-args="${qa([p.id, 'doc', String(over)])}">أضف ملحقاً بالفرق</button>` : ''}</div>` : ''}
-    <div class="pj-figs">${prjFig('الوثيقة الأصلية', base)}${prjFig('الملاحق الموثّقة', addv, addv<0 ? 'pj-out' : '')}${prjFig('القيمة الحالية', val)}${prjFig('تحصيل الفواتير', col, 'pj-in')}${prjFig('الاشتراكات', gw, 'pj-in', 'بعد رسوم البوابة')}${prjFig('المحوَّل إليه', tr, 'pj-in')}${prjFig('الدعم', sup, 'pj-in')}${prjFig('حصة الشركة من الملاحق', prjAddShares(p))}${prjFig(p.amount_route==='center' ? 'المحوَّل للمركز' : 'المصروف', sp, 'pj-out')}${prjFig('المتبقي', rest, rest<0 ? 'pj-out' : 'pj-in')}</div>
+    <div class="pj-figs">${prjFig('الوثيقة الأصلية', base)}${prjFig('الملاحق الموثّقة', addv, addv<0 ? 'pj-out' : '')}${prjFig('القيمة الحالية', val)}${prjFig('تحصيل الفواتير', col, 'pj-in')}${prjFig('الاشتراكات', gw, 'pj-in', cs ? 'البوابة ' + fmtKWDPlain(gwOnly) + ' · نقداً ' + fmtKWDPlain(cs) : 'بعد رسوم البوابة')}${prjFig('المحوَّل إليه', tr, 'pj-in')}${prjFig('الدعم', sup, 'pj-in')}${prjFig('حصة الشركة من الملاحق', prjAddShares(p))}${prjFig(p.amount_route==='center' ? 'المحوَّل للمركز' : 'المصروف', sp, 'pj-out')}${prjFig('المتبقي', rest, rest<0 ? 'pj-out' : 'pj-in')}</div>
     <div class="pj-val-words"><span class="tot-l">إجمالي دخل المشروع</span><b class="tot-big">${fmtKWDHtml(inc)}</b>${totWordsHtml(inc)}</div>
     ${f && f.pid===p.id ? prjAddFormHtml(p) : ''}
     ${L.length ? `<table class="exec-table pj-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>النوع</th><th>البيان</th><th class="num">المبلغ</th><th class="num">حصة الشركة</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="ct-empty">لا ملاحق بعد.</div>'}
-    <p class="file-hint">الملحق الموثّق يغيّر قيمة المشروع عند موافقة العميل وتُسجَّل له فواتيره. الدعم والتحويل والاشتراكات تدخل بند المشروع فوراً وتُقيَّد في الدفتر؛ وإلغاؤها يعكس قيدها.</p>
+    <p class="file-hint">الملحق الموثّق يغيّر قيمة المشروع عند موافقة العميل وتُسجَّل له فواتيره. الدعم والتحويل والاشتراكات (بالبوابة أو نقداً) لا تغيّر القيمة؛ تدخل بند المشروع فوراً وتُقيَّد في الدفتر؛ وإلغاؤها يعكس قيدها.</p>
   </div>`;
 }
 
@@ -20034,7 +20034,10 @@ function prjAddShareHtml(p){
 function prjAddShareCalc(p, base){
   const f = state.prj.addForm, m = f.smode||'item', v = cxN(f.sval);
   if(m==='none') return 0; if(m==='pct') return shareMarkup(base, 'percent', Math.min(100, Math.max(0, v)), 0); if(m==='fixed') return shareMarkup(base, 'fixed', 0, v);
-  return itemShareOn((state.budgetItems||[]).find(b=>b.id===p.budget_item_id), base);
+  // (1.73.0) «كنسبة البند» بالزيادة فقط: الثابت يُؤخذ مرة واحدة للمشروع — مثل qy_item_share في الخادم (بناء-٣٩)
+  const it = (state.budgetItems||[]).find(b=>b.id===p.budget_item_id);
+  const prev = cxR3((state.budgetRevenues||[]).filter(r=>r.budget_item_id===p.budget_item_id).reduce((t,r)=>t+(Number(r.amount)||0),0));
+  return cxR3(Math.max(0, itemShareOn(it, prev + Math.max(0, base)) - itemShareOn(it, prev)));
 }
 function prjAddFormHtml(p){
   const f = state.prj.addForm, fin = prjAddCanIncome(), k = f.kind, ed = !!f.id;
@@ -20053,20 +20056,21 @@ function prjAddFormHtml(p){
       <div class="f-lg"><label for="pjad_file">الملحق الموقّع (PDF أو صورة)${ed && f.file_path ? ' — اتركه للإبقاء على الحالي' : ' — يمكن رفعه لاحقاً'}</label><input id="pjad_file" type="file" accept="application/pdf,image/*"></div>
     </div>
     <p class="file-hint">يبقى «بانتظار موافقة العميل» حتى تضغط «وافق العميل»، ومنها تتغير قيمة المشروع وتُسجَّل فواتيره.</p>`;
-  } else if(k==='support'){
+  } else if(k==='support' || k==='cash_sub'){
+    const cash = k==='cash_sub';
     body = `<div class="uf-flex">
-      <div class="f-lg"><label for="pjad_donor">اسم الداعم</label><input id="pjad_donor" type="text" value="${escH(f.donor||'')}"></div>
+      <div class="f-lg"><label for="pjad_donor">${cash ? 'اسم المشترك (الدافع)' : 'اسم الداعم'}</label><input id="pjad_donor" type="text" value="${escH(f.donor||'')}"></div>
       <div class="f-md"><label for="pjad_phone">الهاتف</label><input id="pjad_phone" type="tel" dir="ltr" value="${escH(f.phone||'')}"></div>
       <div class="f-md"><label for="pjad_amount">المبلغ (د.ك)</label><input id="pjad_amount" type="text" inputmode="decimal" dir="ltr" value="${escH(String(f.amount||''))}"></div>
       <div class="f-md"><label for="pjad_date">التاريخ</label><input id="pjad_date" type="date" value="${escH(f.date||cxToday())}"></div>
     </div>
     <div class="uf-flex">
-      <div class="f-md"><label for="pjad_method">طريقة الدفع</label><select id="pjad_method">${Object.entries(REVENUE_SOURCE_LABELS).map(([v,l])=>`<option value="${v}" ${f.method===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      ${cash ? '' : `<div class="f-md"><label for="pjad_method">طريقة الدفع</label><select id="pjad_method">${Object.entries(REVENUE_SOURCE_LABELS).map(([v,l])=>`<option value="${v}" ${f.method===v?'selected':''}>${l}</option>`).join('')}</select></div>`}
       ${prjAddShareHtml(p)}
       <div class="f-lg"><label for="pjad_file">سند القبض (اختياري)</label><input id="pjad_file" type="file" accept="application/pdf,image/*"></div>
     </div>
-    <div class="uf-flex"><div class="f-xl"><label for="pjad_desc">ملاحظة</label><input id="pjad_desc" type="text" value="${escH(f.desc||'')}"></div></div>
-    <p class="file-hint">بلا وثيقة ولا فاتورة. يدخل بند المشروع فوراً ويُقيَّد في الدفتر.</p>`;
+    <div class="uf-flex"><div class="f-xl"><label for="pjad_desc">ملاحظة</label><input id="pjad_desc" type="text" value="${escH(f.desc||'')}" placeholder="${cash ? 'مثل: دفعه نقداً أثناء الرحلة' : ''}"></div></div>
+    <p class="file-hint">${cash ? 'اشتراك دُفع نقداً: لا يغيّر قيمة المشروع ولا يحتاج فاتورة. يدخل المحصّل والمتاح للصرف فوراً ويُقيَّد في الدفتر.' : 'بلا وثيقة ولا فاتورة. يدخل بند المشروع فوراً ويُقيَّد في الدفتر.'}</p>`;
   } else if(k==='transfer'){
     body = `<div class="uf-flex">
       <div class="f-lg"><label for="pjad_from">من المشروع</label><select id="pjad_from"><option value="">— اختر —</option>${others.map(x=>`<option value="${escH(x.id)}" ${f.from===x.id?'selected':''}>${escH(x.name)}${x.status!=='active' ? ' (مغلق)' : ''}</option>`).join('')}</select></div>
@@ -20133,6 +20137,15 @@ async function prjAddSave(){
         p_file_path:up?up.path:null, p_file_name:up?up.name:null, p_desc:String(f.desc||'').trim()||null, p_share_mode:smode, p_share_value:sval});
       if(!(await dbCheck(r, 'تسجيل الدعم'))){ if(up) db.storage.from('attachments').remove([up.path]).catch(()=>{}); busy(false); return; }
       showToast('سُجّل الدعم ودخل بند المشروع','success'); await prjAfterIncome();
+    } else if(f.kind==='cash_sub'){
+      if(!String(f.donor||'').trim()){ fieldErr('#pjad_donor','اكتب اسم المشترك'); return; }
+      if(!(amount>0)){ fieldErr('#pjad_amount','اكتب المبلغ'); return; }
+      busy(true);
+      const fi = prjFileOf('pjad_file'), up = fi ? await prjUpload(fi, 'receipts') : null;
+      const r = await db.rpc('qy_prj_cashsub_add', {p_project:p.id, p_date:f.date||cxToday(), p_amount:amount, p_payer:String(f.donor).trim(), p_phone:String(f.phone||'').trim()||null,
+        p_file_path:up?up.path:null, p_file_name:up?up.name:null, p_desc:String(f.desc||'').trim()||null, p_share_mode:smode, p_share_value:sval});
+      if(!(await dbCheck(r, 'تسجيل الاشتراك النقدي'))){ if(up) db.storage.from('attachments').remove([up.path]).catch(()=>{}); busy(false); return; }
+      showToast('سُجّل الاشتراك النقدي ودخل بند المشروع','success'); await prjAfterIncome();
     } else if(f.kind==='transfer'){
       if(!f.from){ fieldErr('#pjad_from','اختر المشروع المحوِّل'); return; }
       if(!(amount>0)){ fieldErr('#pjad_amount','اكتب المبلغ'); return; }
