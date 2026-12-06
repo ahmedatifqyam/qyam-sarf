@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.74.0', APP_VERSION_DATE = '2026-12-05';
+const APP_VERSION = '1.74.1', APP_VERSION_DATE = '2026-12-05';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -21111,7 +21111,17 @@ async function prjSetSave(id){
     if(!(await dbCheck(rb,'حفظ نسبة الشركة'))) return;
     Object.assign(it, srow);
   }
-  showToast('حُفظت','success'); state.prj.editSet = false; await prjLoad();
+  // (1.74.1) اسم البند يتبع اسم المشروع إذا كان البند خاصاً به وحده (لا بنداً عاماً أو محمياً تشترك فيه مشاريع أخرى)
+  let itemNote = '';
+  if(it && row.name !== p.name && it.name !== row.name){
+    const shared = (state.prj.projects||[]).some(x=>x.id!==p.id && x.budget_item_id===it.id) || it.is_protected || it.isProtected;
+    if(shared) itemNote = ' — اسم بند الميزانية «' + it.name + '» لم يتغير لأنه بند مشترك';
+    else {
+      const rn = await db.from('budget_items').update({name:row.name}).eq('id', it.id);
+      if(await dbCheck(rn,'تغيير اسم بند الميزانية')){ it.name = row.name; itemNote = ' — وتغيّر اسم بند الميزانية معه'; }
+    }
+  }
+  showToast('حُفظت' + itemNote,'success'); state.prj.editSet = false; await prjLoad();
 }
 // ---------- الفواتير: صورتان (الفاتورة وعلم الوصول) ثم التحصيل ----------
 function prjInvoicesPanelHtml(p){
