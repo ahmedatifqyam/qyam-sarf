@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.82.1', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.83.0', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -8824,6 +8824,7 @@ function colFit(t, i){
 function tidyLite(){
   const app = document.getElementById('app'); if(!app) return;
   _qyMO.disconnect();
+  try{ const cc = document.querySelector('.cus-chips .cus-chip.cur'); if(cc){ const bx = cc.parentElement; bx.scrollLeft = cc.offsetLeft - bx.clientWidth/2 + cc.offsetWidth/2; } }catch(e){}
   try{ fieldTips(); infoTips(); fileButtons(); searchIcons(); pwEyes(); pairFields(); growInputs(); iconActs(); qylEnhance(app); colsEnhance(app); }catch(e){ console.error('tidyLite', e); }
   _qyMO.takeRecords(); _qyMO.observe(app, {childList:true, subtree:true});
 }
@@ -17153,11 +17154,12 @@ function cusDocsHtml(kc){
   if(!total) return `<div class="card cus-docs-empty">لا سندات مسجّلة بعد.<div class="actions-row"><button class="btn btn-ghost btn-md" data-on-click="cusDocsClose">رجوع للعهدة</button></div></div>`;
   d.idx = Math.max(0, Math.min(Number(d.idx)||0, total-1));
   const l = L[d.idx] || null, reviewing = cusCanReviewLines(kc), editable = cusLineEditable(kc, l);
+  if(state.cusRejOpen && (!L[d.idx] || L[d.idx].id!==state.cusRejOpen)) state.cusRejOpen = null;
   const chip = (x, i) => `<button type="button" class="cus-chip ${x ? 'st-'+cusEffStatus(kc,x) : 'st-new'}${i===d.idx ? ' cur' : ''}" data-on-click="cusDocsGo" data-on-click-args="${qa([i])}" title="${x ? escH(x.description) : 'سند جديد'}">${x ? (i+1) : '+'}</button>`;
   const strip = `<div class="cus-strip-nav no-print">
-      <button type="button" class="btn btn-ghost btn-sm" data-on-click="cusDocsStep" data-on-click-args="${qa([-1])}" ${d.idx<=0 ? 'disabled title="هذا أول سند"' : ''}>→ السابق</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-on-click="cusDocsStep" data-on-click-args="${qa([-1])}" ${d.idx<=0 ? 'disabled title="هذا أول سند"' : 'title="السند السابق"'}>→<span class="cus-sn-t"> السابق</span></button>
       <div class="cus-chips">${L.map((x,i)=>chip(x,i)).join('')}${canNew ? chip(null, L.length) : ''}</div>
-      <button type="button" class="btn btn-ghost btn-sm" data-on-click="cusDocsStep" data-on-click-args="${qa([1])}" ${d.idx>=total-1 ? 'disabled title="هذا آخر سند"' : ''}>التالي ←</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-on-click="cusDocsStep" data-on-click-args="${qa([1])}" ${d.idx>=total-1 ? 'disabled title="هذا آخر سند"' : 'title="السند التالي"'}><span class="cus-sn-t">التالي </span>←</button>
     </div>`;
   const stLbl = {draft:'لم يُراجَع', accepted:'مقبول', rejected:'مرفوض'};
   let left;
@@ -17197,16 +17199,16 @@ function cusDocsHtml(kc){
       <div class="cus-doc-meta">${l.lineDate ? 'التاريخ: <b>'+fmtDateDMY(l.lineDate)+'</b>' : ''}${l.invoiceNo ? ' · فاتورة <b>'+escH(l.invoiceNo)+'</b>' : ''}</div>
       ${l.reviewNote ? `<div class="note-box" style="background:var(--red-bg);color:var(--red);">${escH(l.reviewNote)}</div>` : ''}
       ${l.status==='rejected' && state.user.id===kc.holderId && kc.status==='close_requested' && !l.reopened ? '<div class="why-line">رُفض هذا السند. تُفتح لك التعديلات حين يضغط المراجِع «أعد للتصحيح».</div>' : ''}
-      ${myTurn && kc.status==='acct_review' ? `<label style="margin-top:10px;">سبب الرفض (يراه صاحب العهدة)</label><input id="cusDocNote" type="text" maxlength="300" style="--fw:100%;" value="${l.status==='rejected' ? escH(l.reviewNote) : ''}" placeholder="اكتبه إن رفضت السند">
-        <div class="cus-doc-btns no-print">
-          <button type="button" class="btn btn-reject btn-md" data-on-click="cusDocsReview" data-on-click-args="${qa([false])}">✕ رفض</button>
+      ${myTurn && kc.status==='acct_review' ? `<div class="cus-rej"${(l.status==='rejected' || (state.cusRejOpen===l.id)) ? '' : ' hidden'}><label style="margin-top:10px;">سبب الرفض (يراه صاحب العهدة)</label><input id="cusDocNote" type="text" maxlength="300" style="--fw:100%;" value="${l.status==='rejected' ? escH(l.reviewNote) : ''}" placeholder="اكتب سبب الرفض ثم «تأكيد الرفض»"></div>
+        <div class="cus-doc-btns actions-row no-print" data-bar-actions>
+          <button type="button" class="btn btn-reject btn-md" data-on-click="cusRejStart">${state.cusRejOpen===l.id ? '✕ تأكيد الرفض' : '✕ رفض'}</button>
           ${l.status==='rejected' ? `<button type="button" class="btn btn-ghost btn-md" data-on-click="cusDocsReview" data-on-click-args="${qa([true])}" title="يعيد السند مقبولاً">إلغاء الرفض</button>` : ''}
         </div>
         <div class="why-line">المراجَعة بالاستثناء: ارفض ما يحتاج تصحيحاً فقط؛ وما لم يُرفض يُقبل كله حين تضغط «اعتماد الإقفال» في صفحة العهدة.</div>` : ''}
-      ${myTurn && kc.status!=='acct_review' ? `<label style="margin-top:10px;">سبب الرفض (يراه صاحب العهدة)</label><input id="cusDocNote" type="text" maxlength="300" style="--fw:100%;" value="${l.status==='rejected' ? escH(l.reviewNote) : ''}" placeholder="اكتبه إن رفضت السند">
-        <div class="cus-doc-btns no-print">
+      ${myTurn && kc.status!=='acct_review' ? `<div class="cus-rej"${(l.status==='rejected' || (state.cusRejOpen===l.id)) ? '' : ' hidden'}><label style="margin-top:10px;">سبب الرفض (يراه صاحب العهدة)</label><input id="cusDocNote" type="text" maxlength="300" style="--fw:100%;" value="${l.status==='rejected' ? escH(l.reviewNote) : ''}" placeholder="اكتب سبب الرفض ثم «تأكيد الرفض»"></div>
+        <div class="cus-doc-btns actions-row no-print" data-bar-actions>
           <button type="button" class="btn ${l.status==='accepted' ? 'btn-approve' : 'btn-primary'} btn-md" data-on-click="cusDocsReview" data-on-click-args="${qa([true])}">✓ قبول</button>
-          <button type="button" class="btn ${l.status==='rejected' ? 'btn-reject' : 'btn-ghost'} btn-md" data-on-click="cusDocsReview" data-on-click-args="${qa([false])}">✕ رفض</button>
+          <button type="button" class="btn ${l.status==='rejected' || state.cusRejOpen===l.id ? 'btn-reject' : 'btn-ghost'} btn-md" data-on-click="cusRejStart" title="أول ضغطة تُظهر خانة السبب، والثانية تؤكد الرفض">${state.cusRejOpen===l.id ? '✕ تأكيد الرفض' : '✕ رفض'}</button>
           ${kc.status==='close_requested' && l.status==='rejected' ? `<button type="button" class="btn btn-ghost btn-md" data-on-click="cusReopenLine" data-on-click-args="${qa([l.id])}" ${l.reopened ? 'disabled title="مفتوح للتصحيح عند صاحب العهدة"' : 'title="يفتح هذا السند وحده لصاحب العهدة ليصحّحه"'}>${l.reopened ? 'مفتوح للتصحيح' : 'أعد للتصحيح'}</button>` : ''}
         </div>` : ''}
     </div>`;
@@ -17223,7 +17225,7 @@ function cusDocsHtml(kc){
       <p>راجعت كل السندات${nr ? `، وفيها <b>${nr}</b> مرفوض: بإنهاء المراجعة تعود العهدة لصاحبها بملاحظاتك` : ' وكلها مقبولة'}.</p>
       <div class="actions-row"><button type="button" class="btn btn-approve btn-md" data-on-click="cusDocsFinish">انتهت المراجعة</button><button type="button" class="btn btn-ghost btn-md" data-on-click="cusDocsBack">رجوع للمراجعة</button></div>
     </div></div>` : '';
-  return `<div class="cus-docs">
+  return `<div class="cus-docs${reviewing && l && !editable ? ' cus-rv' : ''}">
     <div class="cus-docs-head no-print"><button type="button" class="cus-docs-back" data-on-click="cusDocsClose" title="رجوع إلى العهدة" aria-label="رجوع">→</button><b>${editable && !l ? 'سند جديد' : (editable ? 'تعديل السند ' + (d.idx+1) : 'سند ' + (d.idx+1) + ' من ' + L.length)}</b><span class="cus-docs-cnt">المتبقي: ${cusAmtHtml(custodySums(kc).B)} د.ك</span>${reviewing ? `<span class="cus-docs-cnt">${kc.status==='acct_review' ? 'ارفض ما يحتاج تصحيحاً فقط' : 'راجعت '+(L.length-nd)+' من '+L.length}</span>` : ''}
       </div>
     <div class="cus-docs-body${editable ? ' cus-edit' : ''}">${left}<div class="cus-doc-prev" id="cusDocPrev">${prevInner}</div></div>
@@ -17257,6 +17259,15 @@ function cusDescChange(){
   if(!a.value){ const hit = [...(state.custodyLines||[])].sort((x,y)=>y.id-x.id).find(x=>(x.description||'').trim()===e.value.trim()); if(hit) a.value = hit.amount; }
   cusDraftSave();
 }
+// (1.83.0) الرفض بخطوتين: الضغطة الأولى تُظهر خانة السبب، والثانية تؤكد (السبب إلزامي)
+function cusRejStart(){
+  const d = state.cusDocs; if(!d) return;
+  const kc = (state.custodies||[]).find(x=>x.id===d.custodyId), l = kc ? custodyLinesOf(kc)[d.idx] : null; if(!l) return;
+  const box = document.querySelector('.cus-rej');
+  if(state.cusRejOpen===l.id || (box && !box.hidden && l.status==='rejected')) return cusDocsReview(false);
+  state.cusRejOpen = l.id; render();
+  setTimeout(()=>{ const i = document.getElementById('cusDocNote'); if(i){ try{ i.focus(); }catch(e){} } }, 30);
+}
 async function cusDocsReview(ok){
   const d = state.cusDocs; if(!d) return false;
   const kc = (state.custodies||[]).find(x=>x.id===d.custodyId); if(!kc) return false;
@@ -17264,6 +17275,7 @@ async function cusDocsReview(ok){
   const note = ok ? '' : ((document.getElementById('cusDocNote')||{}).value||'').trim();
   if(!ok && !note){ fieldErr('#cusDocNote', 'اكتب سبب الرفض'); return false; }
   const done = await reviewCusLine(l.id, !!ok, note); if(!done) return false;
+  state.cusRejOpen = null;
   const L = custodyLinesOf(kc);
   if(kc.status==='acct_review'){ if(d.idx < L.length-1) d.idx++; render(); return true; }   // المحاسب: لا نافذة «هل انتهيت»؛ ينتقل للتالي
   let t = L.findIndex((x,i)=>i>d.idx && x.status==='draft'); if(t<0) t = L.findIndex(x=>x.status==='draft');
