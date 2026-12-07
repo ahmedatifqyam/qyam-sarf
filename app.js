@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.79.1', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.80.0', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17231,9 +17231,27 @@ async function cusDocsFinish(){
   if(kc.status==='close_requested'){ const ok = await cusReviewerDone(kc.id); if(ok) state.cusDocs = null; render(); return ok; }
   state.cusDocs = null; render(); return true;   // المحاسب: يكمل بقراره في صفحة العهدة
 }
+// (1.80.0) تصدير العهدة في أي مرحلة (قبل طلب الإقفال أيضاً): رأسها ثم السندات والمجموع والمتبقي — يستعمل زر «تصدير» الموحّد
+function cusExportData(){
+  const kc = (state.custodies||[]).find(x=>x.id===state.activeCustodyId); if(!kc) return null;
+  const req = state.requests.find(r=>r.id===kc.requestId) || {}, bi = (state.budgetItems||[]).find(b=>b.id===kc.budgetItemId);
+  const L = custodyLinesOf(kc), {V, C, R, E, B} = custodySums(kc), r3 = v=>Math.round(v*1000)/1000;
+  const stl = {draft:'', accepted:'مقبول', rejected:'مرفوض'}, st = (CUSTODY_STATUS[kc.status]||{l:kc.status}).l;
+  let run = r3(V + C);
+  const body = [['', '', 'رصيد العهدة (المبلغ + المرحّل)', '', '', '', '', run, '']];
+  L.forEach((l,i)=>{ run = r3(run + (l.kind==='receipt' ? l.amount : -l.amount));
+    body.push([i+1, l.kind==='expense' ? 'مصروف' : 'مقبوض', l.description + (l.noDoc ? ' (بلا سند: ' + (l.noDocReason||'') + ')' : ''), l.invoiceNo||'', l.lineDate ? fmtDateDMY(l.lineDate) : '',
+      l.kind==='expense' ? l.amount : '', l.kind==='receipt' ? l.amount : '', run, stl[cusEffStatus(kc,l)]||'']); });
+  const holder = (userById(kc.holderId)||{}).name || '—';
+  return {title: 'كشف عهدة: ' + (kc.purpose || req.reason || '') + ' — ' + holder + ' — طلب ' + (req.number||'') + ' — البند: ' + (bi ? bi.name : '—') + ' — الحالة: ' + st,
+    period: '', head:['#','النوع','الوصف','رقم الفاتورة','التاريخ','صرف','قبض','الرصيد','حالة السطر'], body, numIdx:new Set([5,6,7]),
+    nosum: body.map((r,i)=>i===0), flags: body.map((r,i)=>({open:i===0})),
+    totRow:['المجموع (المتبقي في الرصيد)','','','','',E,R,B,''], company:(state.companies.find(c=>c.id===kc.companyId)||{}).nameAr || ''};
+}
+window.cusExportData = cusExportData;
 async function printCustodySettlement(){
   const kc = (state.custodies||[]).find(x=>x.id===state.activeCustodyId); if(!kc) return;
-  showToast('جارٍ تجهيز كشف التسوية…', 'info');
+  showToast(kc.status==='closed' ? 'جارٍ تجهيز كشف التسوية…' : 'جارٍ تجهيز كشف العهدة…', 'info');
   const L = custodyLinesOf(kc); state.cusImgs = state.cusImgs || {};
   for(const l of L){ if(l.hasImage && !state.cusImgs[l.id]){ const r = await db.rpc('qy_custody_line_image', {p_id:l.id}); state.cusImgs[l.id] = (r && !r.error && r.data) ? r.data : 'x'; } }
   const {V, C, R, E, B} = custodySums(kc), req = state.requests.find(r=>r.id===kc.requestId) || {}, bi = (state.budgetItems||[]).find(b=>b.id===kc.budgetItemId);
@@ -17246,7 +17264,8 @@ async function printCustodySettlement(){
     imgs.forEach((u,k)=>pages.push(`<section class="ps-doc"><div class="ps-doc-h">سند ${i+1}${imgs.length>1 ? ' — صورة '+(k+1)+' من '+imgs.length : ''} · ${escH(l.description)} · ${fmtKWDHtml(l.amount)} د.ك</div>${cusA4Html(u, cusRotGet(cusRotKey(l.id,k)))}</section>`)); });
   let box = document.getElementById('cusPrintSheet'); if(box) box.remove();
   box = document.createElement('div'); box.id = 'cusPrintSheet'; box.dir = 'rtl';
-  box.innerHTML = `<section class="ps-first"><h1 style="margin:0 0 4px;">كشف تسوية عهدة ${escH(kc.settlementNo||'')}</h1>
+  const _closed = kc.status==='closed';
+  box.innerHTML = `<section class="ps-first"><h1 style="margin:0 0 4px;">${_closed ? 'كشف تسوية عهدة ' + escH(kc.settlementNo||'') : 'كشف عهدة — قبل الإقفال'}</h1>
     <div class="ps-sub">${escH(coName)}</div>
     <table class="ps-info"><tr><td>صاحب العهدة</td><td><b>${escH(nm(kc.holderId))}</b></td><td>رقم الطلب</td><td><b><bdi>${escH(req.number||'')}</bdi></b></td></tr>
       <tr><td>الغرض</td><td><b>${escH(kc.purpose||req.reason||'')}</b></td><td>البند</td><td><b>${escH(bi ? bi.name : '—')}</b></td></tr>
@@ -17598,7 +17617,7 @@ function custodyMobileHtml(kc, req, act){
         <div class="mcus-meta">${isHolder ? '' : escH(hn) + ' · '}${escH(bi ? bi.name : '—')} · <bdi>${escH(req.number || 'قيد المراجعة')}</bdi>${kc.dueCloseAt ? ' · الإقفال ' + fmtDateDMY(kc.dueCloseAt) : ''}</div>
         <div class="mcus-btns no-print" data-bar-actions>
           <button class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([req.id])}">عرض الطلب</button>
-          ${kc.status==='closed' ? '<button class="btn btn-ghost btn-sm" data-on-click="printCustodySettlement">كشف التسوية</button>' : ''}
+          ${custodyLinesOf(kc).length ? `<button class="btn btn-ghost btn-sm" data-on-click="printCustodySettlement" title="كشف العهدة للطباعة مع صور السندات، كل سند في صفحة">${kc.status==='closed' ? 'كشف التسوية' : 'كشف العهدة'}</button>${qyExportBtn('cusExportData')}` : ''}
           ${state.user.role==='admin' && ['pending_sign','acct_review','close_requested'].includes(kc.status) ? `<button class="btn btn-ghost btn-sm" data-on-click="cusAdminUndo" data-on-click-args="${qa([kc.id])}">تراجع</button>` : ''}
         </div>
       </div>
@@ -17690,7 +17709,7 @@ function renderCustodyPage(app){
       ${docsOpen ? '' : `<div class="top-action-bar no-print">
         <div class="header-actions-flex">
           <div class="doc-actions-col doc-actions-stack">
-            <div class="doc-actions-row" data-bar-actions><button class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([req.id])}" title="طلب صرف العهدة: مسار اعتماده بأسماء المعتمدين، وورقته المطبوعة">عرض الطلب</button>
+            <div class="doc-actions-row" data-bar-actions><button class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([req.id])}" title="طلب صرف العهدة: مسار اعتماده بأسماء المعتمدين، وورقته المطبوعة">عرض الطلب</button>${custodyLinesOf(kc).length ? `<button class="btn btn-ghost btn-sm" data-on-click="printCustodySettlement" title="كشف العهدة للطباعة مع صور السندات، كل سند في صفحة">${kc.status==='closed' ? 'كشف التسوية' : 'كشف العهدة'}</button>${qyExportBtn('cusExportData')}` : ''}
             ${state.user.role==='admin' && ['pending_sign','acct_review','close_requested'].includes(kc.status) ? '<button type="button" class="btn btn-ghost btn-sm" data-on-click="cusAdminUndo" data-on-click-args="'+qa([kc.id])+'" title="تراجع مدير النظام عن الخطوة الأخيرة بسبب مكتوب">تراجع</button>' : ''}</div>
           </div>
         </div>
