@@ -1803,6 +1803,17 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .cus-gal > .no-print:first-child{position:absolute;top:6px;right:6px;z-index:4;margin:0 !important;}
   .cus-gal > .no-print:first-child .btn{height:34px !important;padding:0 10px;font-size:var(--fs-label);background:rgba(255,255,255,.92);}
   @media (min-width:700px){ .cus-doc-prev .cus-a4{max-width:min(420px, max(260px, calc((100vh - 300px) * .707)));} }
+  /* (1.83.5) عرض السند بلا إطار مكرر: الورقة وحدها بخلفية محايدة، وعمود المستند بعرضها بالضبط، والتدوير زر مربع داخل الزاوية */
+  .cus-rd .cus-doc-prev{padding:0 !important;border:0 !important;background:transparent !important;min-height:0 !important;}
+  .cus-rd .cus-gal{padding:0;gap:6px;}
+  .cus-rd .cus-doc-prev .cus-a4{background:#eef0f2;border:1px solid var(--line);border-radius:8px;box-shadow:none;}
+  .cus-rd .cus-gal > .no-print:first-child{top:8px;right:8px;}
+  .cus-rd .cus-gal > .no-print:first-child .btn{width:40px;height:40px !important;padding:0;font-size:var(--fs-h3);border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.15);}
+  .cus-rd .rot-t{display:none;}
+  @media (min-width:700px){
+    .cus-rd .cus-docs-body{grid-template-columns:minmax(0,1fr) auto !important;gap:20px;}
+    .cus-rd .cus-doc-prev .cus-a4{width:min(440px, max(260px, calc((100vh - 250px) * .707)));max-width:none !important;}
+  }
   /* (1.83.4) المراجعة على الكمبيوتر: الرأس داخل عمود البيان، والأرقام والسابق/التالي أسفل العمود بعيداً عن القبول والرفض */
   .cus-head-in{display:none;}
   @media (min-width:700px){
@@ -3994,6 +4005,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=dff5a41302"></script>
+<script src="app.js?v=3d7def542e"></script>
 </body>
 </html>
