@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.81.0', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.81.1', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17256,7 +17256,7 @@ function cusExportData(){
       for(let i = 0; i < need.length; i += 6){ await Promise.all(need.slice(i, i+6).map(one)); if(need.length > 6) showToast(`جارٍ تحميل صور السندات… ${got} من ${need.length}`, 'info'); }
       const out = [];
       L.forEach((l,i)=>{ if(!l.hasImage) return; const imgs = cusParseImgs(state.cusImgs[l.id]);
-        imgs.forEach((u,k)=>out.push({src:u, rot:cusRotGet(cusRotKey(l.id,k)), caption:`سند ${i+1}${imgs.length>1 ? ' — صورة '+(k+1)+' من '+imgs.length : ''} · ${l.description} · ${fmtKWDPlain(l.amount).replace(/[\u200e\u200f\u2066-\u2069]/g,'')} د.ك`})); });
+        imgs.forEach((u,k)=>out.push({src:u, rot:cusRotGet(cusRotKey(l.id,k)), caption:`سند ${i+1}${imgs.length>1 ? ' — صورة '+(k+1)+' من '+imgs.length : ''} · ${l.description} · ${fmtKWDPlain(l.amount).replace(/[\u200e\u200f\u2066-\u2069]/g,'')}`})); });
       return out;
     }};
 }
@@ -23029,7 +23029,7 @@ async function qyExportData(fmt, d){
   // PDF: صفحة طباعة من اليمين لليسار، والفلس أصغر من الرقم الصحيح
   let box = document.getElementById('qylPrintSheet'); if(box) box.remove();
   box = document.createElement('div'); box.id = 'qylPrintSheet'; box.dir = 'rtl';
-  const cell = (v,j) => numIdx.has(j) ? `<td class="qp-n">${v===''||v==null ? '' : fmtKWDHtml(v)}</td>` : `<td>${escH(String(v==null?'':v))}</td>`;
+  const cell = (v,j) => numIdx.has(j) ? `<td class="qp-n">${v===''||v==null ? '' : fmtKWDHtml(v)}</td>` : `<td${/^\d{1,2}[-/]\d{1,2}[-/]\d{4}$/.test(String(v==null?'':v).trim()) ? ' class="qp-n"' : ''}>${escH(String(v==null?'':v))}</td>`;   // التاريخ لا ينكسر على سطرين
   const fl = d.flags || []; let band = 0;
   const trCls = i => { const f = fl[i]||{}; return [f.v ? 'qp-void' : '', f.sub ? 'qp-sub2' : f.open ? 'qp-open' : (band++ % 2 ? 'qp-b' : '')].filter(Boolean).join(' '); };
   box.innerHTML = `<h1>${escH(d.title)}</h1><div class="qp-sub">${escH(company)}${d.period ? ' · الفترة: '+escH(d.period) : ''} · طُبع ${dmyStr(qylToday())} · ${d.body.length} سجل</div>
