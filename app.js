@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.84.0', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.84.1', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -8225,6 +8225,18 @@ function renderMobileTabs(){
 }
 function mTabAct(i){ const b = (state._mActs||[])[i]; if(!b) return; if(b.disabled){ showToast(b.getAttribute('title') || 'هذا الزر غير متاح الآن', 'error'); return; } b.click(); }
 // على الهاتف: عنوان الصفحة الكبير يُخفى إن كان يكرّر التبويب المختار
+// (1.84.1) الهاتف: أول محتوى ظاهر تحت صف التبويبات يبدأ بلا هوامش متراكمة (العنصر وأول أبنائه)، فالمسافة ثابتة في كل الصفحات
+function phoneTopTrim(){
+  if(window.innerWidth >= 700) return;
+  const app = document.getElementById('app'); if(!app) return;
+  const nav = app.querySelector(':scope > .adm-nav2'); if(!nav) return;
+  const vis = e => e && e.offsetHeight > 0 && getComputedStyle(e).display !== 'none';
+  const plain = e => { const cs = getComputedStyle(e); return parseFloat(cs.borderTopWidth) === 0 && (cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent'); };
+  let f = nav.nextElementSibling; while(f && !vis(f)) f = f.nextElementSibling; if(!f) return;
+  f.classList.add('m-first'); if(plain(f)) f.classList.add('m-pad0');
+  let c = f;
+  for(let i = 0; i < 3 && c && plain(c); i++){ c = [...c.children].find(vis); if(!c) break; c.classList.add('m-first-c'); if(plain(c)) c.classList.add('m-pad0'); }
+}
 // ===== شرح الحقول (23 نوفمبر): قاموس واحد لشروح الحقول غير الواضحة في النظام كله =====
 // المفتاح اسم الحقل كما يظهر (بلا * ولا رمز في أوله)، أو «#» ثم معرّف الحقل حين يتكرر الاسم بمعنى مختلف.
 // كل شرح 55 حرفاً فأكثر فيُطوى خلف ⓘ بجوار اسم الحقل (infoTips)، ولا يُضاف لحقل له شرح أصلاً.
@@ -8825,6 +8837,7 @@ function tidyLite(){
   const app = document.getElementById('app'); if(!app) return;
   _qyMO.disconnect();
   try{ const cc = document.querySelector('.cus-chips .cus-chip.cur'); if(cc){ const bx = cc.parentElement; bx.scrollLeft = cc.offsetLeft - bx.clientWidth/2 + cc.offsetWidth/2; } }catch(e){}
+  try{ phoneTopTrim(); }catch(e){}
   try{ fieldTips(); infoTips(); fileButtons(); searchIcons(); pwEyes(); pairFields(); growInputs(); iconActs(); qylEnhance(app); colsEnhance(app); }catch(e){ console.error('tidyLite', e); }
   _qyMO.takeRecords(); _qyMO.observe(app, {childList:true, subtree:true});
 }
