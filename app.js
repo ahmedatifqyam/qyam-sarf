@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.83.1', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.83.2', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17200,13 +17200,13 @@ function cusDocsHtml(kc){
       ${l.reviewNote ? `<div class="note-box" style="background:var(--red-bg);color:var(--red);">${escH(l.reviewNote)}</div>` : ''}
       ${l.status==='rejected' && state.user.id===kc.holderId && kc.status==='close_requested' && !l.reopened ? '<div class="why-line">رُفض هذا السند. تُفتح لك التعديلات حين يضغط المراجِع «أعد للتصحيح».</div>' : ''}
       ${myTurn && kc.status==='acct_review' ? `<div class="cus-rej"${(l.status==='rejected' || (state.cusRejOpen===l.id)) ? '' : ' hidden'}><label style="margin-top:10px;">سبب الرفض (يراه صاحب العهدة)</label><input id="cusDocNote" type="text" maxlength="300" style="--fw:100%;" value="${l.status==='rejected' ? escH(l.reviewNote) : ''}" placeholder="اكتب سبب الرفض ثم «تأكيد الرفض»"></div>
-        <div class="cus-doc-btns actions-row no-print" data-bar-actions>
+        <div class="cus-doc-btns actions-row no-print" data-bar-actions data-bar-keep>
           <button type="button" class="btn btn-reject btn-md" data-on-click="cusRejStart">${state.cusRejOpen===l.id ? '✕ تأكيد الرفض' : '✕ رفض'}</button>
           ${l.status==='rejected' ? `<button type="button" class="btn btn-ghost btn-md" data-on-click="cusDocsReview" data-on-click-args="${qa([true])}" title="يعيد السند مقبولاً">إلغاء الرفض</button>` : ''}
         </div>
         <div class="why-line">المراجَعة بالاستثناء: ارفض ما يحتاج تصحيحاً فقط؛ وما لم يُرفض يُقبل كله حين تضغط «اعتماد الإقفال» في صفحة العهدة.</div>` : ''}
       ${myTurn && kc.status!=='acct_review' ? `<div class="cus-rej"${(l.status==='rejected' || (state.cusRejOpen===l.id)) ? '' : ' hidden'}><label style="margin-top:10px;">سبب الرفض (يراه صاحب العهدة)</label><input id="cusDocNote" type="text" maxlength="300" style="--fw:100%;" value="${l.status==='rejected' ? escH(l.reviewNote) : ''}" placeholder="اكتب سبب الرفض ثم «تأكيد الرفض»"></div>
-        <div class="cus-doc-btns actions-row no-print" data-bar-actions>
+        <div class="cus-doc-btns actions-row no-print" data-bar-actions data-bar-keep>
           <button type="button" class="btn ${l.status==='accepted' ? 'btn-approve' : 'btn-primary'} btn-md" data-on-click="cusDocsReview" data-on-click-args="${qa([true])}">✓ قبول</button>
           <button type="button" class="btn ${l.status==='rejected' || state.cusRejOpen===l.id ? 'btn-reject' : 'btn-ghost'} btn-md" data-on-click="cusRejStart" title="أول ضغطة تُظهر خانة السبب، والثانية تؤكد الرفض">${state.cusRejOpen===l.id ? '✕ تأكيد الرفض' : '✕ رفض'}</button>
           ${kc.status==='close_requested' && l.status==='rejected' ? `<button type="button" class="btn btn-ghost btn-md" data-on-click="cusReopenLine" data-on-click-args="${qa([l.id])}" ${l.reopened ? 'disabled title="مفتوح للتصحيح عند صاحب العهدة"' : 'title="يفتح هذا السند وحده لصاحب العهدة ليصحّحه"'}>${l.reopened ? 'مفتوح للتصحيح' : 'أعد للتصحيح'}</button>` : ''}
