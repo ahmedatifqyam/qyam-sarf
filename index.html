@@ -1803,6 +1803,15 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .cus-gal > .no-print:first-child{position:absolute;top:6px;right:6px;z-index:4;margin:0 !important;}
   .cus-gal > .no-print:first-child .btn{height:34px !important;padding:0 10px;font-size:var(--fs-label);background:rgba(255,255,255,.92);}
   @media (min-width:700px){ .cus-doc-prev .cus-a4{max-width:min(420px, max(260px, calc((100vh - 300px) * .707)));} }
+  /* (1.83.4) المراجعة على الكمبيوتر: الرأس داخل عمود البيان، والأرقام والسابق/التالي أسفل العمود بعيداً عن القبول والرفض */
+  .cus-head-in{display:none;}
+  @media (min-width:700px){
+    .cus-rd > .cus-docs-head{display:none;} .cus-rd .cus-head-in{display:flex;flex-wrap:wrap;margin-bottom:10px;}
+    .cus-rd .cus-docs-body{align-items:stretch;}
+    .cus-rd .cus-doc-info{display:flex;flex-direction:column;}
+    .cus-rd .cus-doc-info .cus-strip-nav{margin-top:auto !important;padding-top:12px;}
+    .cus-rd .cus-doc-prev .cus-a4{max-width:min(440px, max(260px, calc((100vh - 250px) * .707)));}
+  }
   /* (1.83.3) الأرقام كلها ظاهرة (لا شريط تمرير)؛ في المراجعة تقع في عمود البيان */
   .cus-doc-info .cus-strip-nav{flex-wrap:wrap !important;gap:6px;margin-top:14px;}
   .cus-doc-info .cus-chips{order:-1 !important;flex:1 0 100% !important;flex-wrap:wrap !important;justify-content:flex-start !important;gap:5px;}
@@ -3985,6 +3994,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=3c9ec3ce73"></script>
+<script src="app.js?v=dff5a41302"></script>
 </body>
 </html>

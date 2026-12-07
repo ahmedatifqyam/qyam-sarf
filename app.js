@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.83.3', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.83.4', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17225,10 +17225,12 @@ function cusDocsHtml(kc){
       <p>راجعت كل السندات${nr ? `، وفيها <b>${nr}</b> مرفوض: بإنهاء المراجعة تعود العهدة لصاحبها بملاحظاتك` : ' وكلها مقبولة'}.</p>
       <div class="actions-row"><button type="button" class="btn btn-approve btn-md" data-on-click="cusDocsFinish">انتهت المراجعة</button><button type="button" class="btn btn-ghost btn-md" data-on-click="cusDocsBack">رجوع للمراجعة</button></div>
     </div></div>` : '';
-  return `<div class="cus-docs${reviewing && l && !editable ? ' cus-rv' : ''}">
-    <div class="cus-docs-head no-print"><button type="button" class="cus-docs-back" data-on-click="cusDocsClose" title="رجوع إلى العهدة" aria-label="رجوع">→</button><b>${editable && !l ? 'سند جديد' : (editable ? 'تعديل السند ' + (d.idx+1) : 'سند ' + (d.idx+1) + ' من ' + L.length)}</b><span class="cus-docs-cnt">المتبقي: ${cusAmtHtml(custodySums(kc).B)} د.ك</span>${reviewing ? `<span class="cus-docs-cnt">${kc.status==='acct_review' ? 'ارفض ما يحتاج تصحيحاً فقط' : 'راجعت '+(L.length-nd)+' من '+L.length}</span>` : ''}
+  const headIn = `<button type="button" class="cus-docs-back" data-on-click="cusDocsClose" title="رجوع إلى العهدة" aria-label="رجوع">→</button><b>${editable && !l ? 'سند جديد' : (editable ? 'تعديل السند ' + (d.idx+1) : 'سند ' + (d.idx+1) + ' من ' + L.length)}</b><span class="cus-docs-cnt">المتبقي: ${cusAmtHtml(custodySums(kc).B)} د.ك</span>${reviewing ? `<span class="cus-docs-cnt">${kc.status==='acct_review' ? 'ارفض ما يحتاج تصحيحاً فقط' : 'راجعت '+(L.length-nd)+' من '+L.length}</span>` : ''}`;   // (1.83.4) في المراجعة على الكمبيوتر: سطر الرأس داخل عمود البيان فيرتفع المستند لأعلى الصفحة
+  const rvDesk = !editable && !!l;
+  return `<div class="cus-docs${reviewing && l && !editable ? ' cus-rv' : ''}${rvDesk ? ' cus-rd' : ''}">
+    <div class="cus-docs-head no-print">${headIn}
       </div>
-    <div class="cus-docs-body${editable ? ' cus-edit' : ''}">${editable ? left : (left ? left.replace(/<\/div>\s*$/, strip + '</div>') : strip)}<div class="cus-doc-prev" id="cusDocPrev">${prevInner}</div></div>
+    <div class="cus-docs-body${editable ? ' cus-edit' : ''}">${editable ? left : (left ? left.replace(/^\s*<div class="cus-doc-info">/, '<div class="cus-doc-info"><div class="cus-docs-head cus-head-in no-print">' + headIn + '</div>').replace(/<\/div>\s*$/, strip + '</div>') : strip)}<div class="cus-doc-prev" id="cusDocPrev">${prevInner}</div></div>
     ${editable ? strip : ''}${acctBar}${dialog}</div>`;   // (1.83.3) المراجعة: الأرقام كلها في عمود البيان (المساحة الفارغة) لا شريط تمرير
 }
 function cusNodocCapHint(kc, l){
