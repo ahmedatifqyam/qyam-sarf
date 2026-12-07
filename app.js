@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.82.0', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.82.1', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -16919,7 +16919,9 @@ function custodyStageActHtml(kc){
       const done = L.length - nd;
       return `<div class="cus-progress"><b>راجعت ${done} من ${L.length}</b>${nd ? ` — بقي ${nd}` : ' — اكتملت المراجعة'}<div class="cus-bar"><span style="width:${L.length ? Math.round(done*100/L.length) : 100}%;"></span></div></div>
         <div class="why-line" style="color:var(--text);">${nd ? 'يُحفظ ما راجعته فوراً؛ أكمل الباقي متى شئت، ثم «إنهاء المراجعة».' : 'راجعت كل السطور: اضغط «إنهاء المراجعة».'} مرفوض واحد يعيدها لصاحبها بكل الملاحظات.</div>
-        <div class="actions-row no-print" data-bar-actions><button class="btn btn-approve btn-md" data-on-click="cusReviewerDone" data-on-click-args="${qa([kc.id])}" ${nd ? `disabled title="بقي ${nd} سطر لم تراجعه"` : ''}>إنهاء المراجعة</button></div>`;
+        <div class="actions-row no-print" data-bar-actions>${nd
+          ? `<button class="btn btn-primary btn-md" data-on-click="cusDocsOpen" data-on-click-args="${qa([kc.id])}" title="يفتح أول سند لم تراجعه، ثم تنتقل بين السندات بالتالي والسابق">${done ? 'أكمل المراجعة' : 'ابدأ المراجعة'}</button>`
+          : `<button class="btn btn-approve btn-md" data-on-click="cusReviewerDone" data-on-click-args="${qa([kc.id])}">إنهاء المراجعة</button>`}</div>`;   // (1.82.1) زر واحد بحسب الحال: ابدأ/أكمل ثم إنهاء
     }
     return `<div class="why-line" style="color:var(--text);">عند المراجِع «${escH(rv ? rv.name : '—')}»${kc.closeRequestedAt ? ' منذ '+fmtDateDMY(String(kc.closeRequestedAt).slice(0,10)) : ''}، ثم المحاسب. لا تُعدَّل السطور الآن.</div>`;
   }
@@ -17304,6 +17306,7 @@ function cusExportData(){
 }
 window.cusExportData = cusExportData;
 async function printCustodySettlement(){
+  if(isPhone()) return qyExport('cusExportData', 'pdf');   // (1.82.1) الهاتف: ينزل ملف PDF مباشرة بدل نافذة الطباعة
   const kc = (state.custodies||[]).find(x=>x.id===state.activeCustodyId); if(!kc) return;
   showToast(kc.status==='closed' ? 'جارٍ تجهيز كشف التسوية…' : 'جارٍ تجهيز كشف العهدة…', 'info');
   const L = custodyLinesOf(kc); state.cusImgs = state.cusImgs || {};
@@ -17670,11 +17673,11 @@ function custodyMobileHtml(kc, req, act){
     <h1 data-m-hide>العهدة: ${escH(kc.purpose || req.reason || '')}</h1>
     <div class="mcus${req.isCancelled ? ' doc-cancelled' : ''}">
       <div class="mcus-head">
-        <div class="mcus-t"><b>💼 ${escH(kc.purpose || req.reason || 'عهدة')}</b>${custodyBadge(kc, req)}</div>
+        <div class="mcus-t"><b>💼 ${escH(kc.purpose || req.reason || 'عهدة')}</b>${custodyBadge(kc, req)}${custodyLinesOf(kc).length ? `<span class="mcus-exp no-print">${qyExportBtn('cusExportData')}</span>` : ''}</div>
         <div class="mcus-meta">${isHolder ? '' : escH(hn) + ' · '}${escH(bi ? bi.name : '—')} · <bdi>${escH(req.number || 'قيد المراجعة')}</bdi>${kc.dueCloseAt ? ' · الإقفال ' + fmtDateDMY(kc.dueCloseAt) : ''}</div>
         <div class="mcus-btns no-print" data-bar-actions>
           <button class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([req.id])}">عرض الطلب</button>
-          ${custodyLinesOf(kc).length ? `<button class="btn btn-ghost btn-sm" data-on-click="printCustodySettlement" title="كشف العهدة للطباعة مع صور السندات، كل سند في صفحة">${kc.status==='closed' ? 'كشف التسوية' : 'كشف العهدة'}</button>${qyExportBtn('cusExportData')}` : ''}
+          ${custodyLinesOf(kc).length ? `<button class="btn btn-ghost btn-sm" data-on-click="printCustodySettlement" title="ينزّل ملف PDF: الكشف ثم صور السندات، كل سند في صفحة">${kc.status==='closed' ? 'كشف التسوية' : 'كشف العهدة'}</button>` : ''}
           ${state.user.role==='admin' && ['pending_sign','acct_review','close_requested'].includes(kc.status) ? `<button class="btn btn-ghost btn-sm" data-on-click="cusAdminUndo" data-on-click-args="${qa([kc.id])}">تراجع</button>` : ''}
         </div>
       </div>
