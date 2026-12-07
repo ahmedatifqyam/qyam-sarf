@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.57.0', APP_VERSION_DATE = '2026-11-25';
+const APP_VERSION = '1.57.1', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:354, base:350, extra:3.7, at:'2026-11-14', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -1720,7 +1720,7 @@ async function loadSecUnread(){
   try{
     if(!state.user || state.user.role!=='admin') return;
     const a = await db.from('qy_audit_alerts').select('id',{count:'exact',head:true}).eq('reviewed',false);
-    const b = await db.from('qy_client_events').select('id',{count:'exact',head:true}).eq('reviewed',false).in('kind',['js_error','promise_error','db_error','login_failed']);
+    const b = await db.from('qy_client_events').select('id',{count:'exact',head:true}).eq('reviewed',false).in('kind',['js_error','promise_error','db_error', ...SEC_LOGIN_REVIEW]);
     if(a.error || b.error) return;
     state.secUnread = (a.count||0) + (b.count||0); renderAppNav && renderAppNav();
   }catch(e){}
@@ -1734,7 +1734,7 @@ async function loadSecurityLog(){
     state.secLog.err = (a.error||b.error) ? ((a.error||b.error).message + ' — شغّل ملف SQL 9 إن لم تشغّله') : null;
   }catch(e){ state.secLog.err = 'تعذر التحميل: ' + (e.message||e); }
   state.secLog.loading = false;
-  const L = state.secLog; state.secUnread = L.alerts.filter(x=>!x.reviewed).length + L.events.filter(x=>!x.reviewed && x.kind!=='login_ok' && x.kind!=='logout').length;
+  const L = state.secLog; state.secUnread = L.alerts.filter(x=>!x.reviewed).length + L.events.filter(x=>!x.reviewed && ['js_error','promise_error','db_error', ...SEC_LOGIN_REVIEW].includes(x.kind)).length;
   render();
 }
 async function secMarkReviewed(table, ids){
@@ -1743,9 +1743,12 @@ async function secMarkReviewed(table, ids){
   if(!(await dbCheck(r,'تعليم كمراجَع'))) return;
   const L = state.secLog; const set = new Set(ids);
   (table==='qy_audit_alerts' ? L.alerts : L.events).forEach(x=>{ if(set.has(x.id)) x.reviewed = true; });
-  state.secUnread = L.alerts.filter(x=>!x.reviewed).length + L.events.filter(x=>!x.reviewed && x.kind!=='login_ok' && x.kind!=='logout').length;
+  state.secUnread = L.alerts.filter(x=>!x.reviewed).length + L.events.filter(x=>!x.reviewed && ['js_error','promise_error','db_error', ...SEC_LOGIN_REVIEW].includes(x.kind)).length;
   render();
 }
+// ما يحتاج مراجعة في سجل الدخول: الفاشل والموقوف (الدخول الناجح والخروج للاطلاع فقط) — نفس القاعدة في القائمة والعدّاد
+const SEC_LOGIN_REVIEW = ['login_failed','login_suspended'];
+function secReviewable(tab, r){ return tab!=='login' || SEC_LOGIN_REVIEW.includes(r.kind); }
 function secVisibleRows(){
   const L = state.secLog || {alerts:[], events:[]}, tab = state.secTab || 'alerts';
   let rows = tab==='alerts' ? L.alerts : tab==='errors' ? L.events.filter(x=>['js_error','promise_error','db_error'].includes(x.kind)) : L.events.filter(x=>['login_failed','login_suspended','login_ok','logout'].includes(x.kind));
@@ -1768,23 +1771,23 @@ function renderSecurityLog(app){
   if(tab==='alerts'){
     head = '<th>الوقت</th><th>النوع</th><th>الطلب</th><th>من فعلها</th><th>صاحب الخطوة</th><th>التفاصيل</th><th></th>';
     body = rows.map(r=>{ const rq = r.request_id ? (state.requests||[]).find(q=>q.id===r.request_id) : null;
-      return `<tr data-date="${r.at ? qylIso(new Date(r.at)) : ''}"><td>${secWhen(r.at)}</td><td><b>${escH(SEC_KIND_AR[r.kind]||r.kind)}</b></td>
+      return `<tr data-id="${escH(r.id)}" data-date="${r.at ? qylIso(new Date(r.at)) : ''}"><td>${secWhen(r.at)}</td><td><b>${escH(SEC_KIND_AR[r.kind]||r.kind)}</b></td>
       <td>${r.request_id ? `<a href="#" data-on-click="#27" data-on-click-args="${qa([qs(r.request_id)])}" title="يفتح الطلب">${escH(rq && rq.number ? rq.number : r.request_id)}</a>` : '—'}</td>
       <td>${escH(secUserName(r.actor_user))}</td><td>${escH(secUserName(r.approver_id))}</td><td>${escH(r.details||'')}</td><td>${done('qy_audit_alerts',r.id,r)}</td></tr>`; }).join('');
   } else if(tab==='errors'){
     head = '<th>الوقت</th><th>النوع</th><th>الصفحة</th><th>الرسالة</th><th>المستخدم</th><th>الجهاز</th><th>IP</th><th></th>';
-    body = rows.map(r=>`<tr data-date="${r.at ? qylIso(new Date(r.at)) : ''}"><td>${secWhen(r.at)}</td><td><b>${escH(SEC_KIND_AR[r.kind]||r.kind)}</b></td><td>${escH(r.page||'—')}</td>
+    body = rows.map(r=>`<tr data-id="${escH(r.id)}" data-date="${r.at ? qylIso(new Date(r.at)) : ''}"><td>${secWhen(r.at)}</td><td><b>${escH(SEC_KIND_AR[r.kind]||r.kind)}</b></td><td>${escH(r.page||'—')}</td>
       <td class="sec-msg" style="max-width:360px;word-break:break-word;">${escH(r.message||'')}${r.details?`<details><summary class="file-hint">التفاصيل</summary><pre style="white-space:pre-wrap;font-size:var(--fs-xs);direction:ltr;text-align:left;">${escH(r.details)}</pre></details>`:''}</td>
       <td>${escH(secUserName(r.user_id))}</td><td title="${escH((r.device&&r.device.ua)||'')}">${escH(qyUaShort(r.device))}</td><td dir="ltr">${escH(r.ip||'—')}</td><td>${done('qy_client_events',r.id,r)}</td></tr>`).join('');
   } else {
     head = '<th>الوقت</th><th>الحدث</th><th>الرقم المُدخَل / المستخدم</th><th>IP</th><th>الجهاز</th><th>فاشلة من نفس الجهة (24 س)</th><th></th>';
     body = rows.map(r=>{ const n = r.kind==='login_failed' ? (failedByIp[r.ip||r.device_id||'?']||1) : '';
-      return `<tr data-date="${r.at ? qylIso(new Date(r.at)) : ''}"><td>${secWhen(r.at)}</td><td><b style="color:${r.kind==='login_failed'?'#b91c1c':r.kind==='login_suspended'?'#b45309':'inherit'}">${escH(SEC_KIND_AR[r.kind]||r.kind)}</b></td>
+      return `<tr data-id="${escH(r.id)}" data-date="${r.at ? qylIso(new Date(r.at)) : ''}"><td>${secWhen(r.at)}</td><td><b style="color:${r.kind==='login_failed'?'#b91c1c':r.kind==='login_suspended'?'#b45309':'inherit'}">${escH(SEC_KIND_AR[r.kind]||r.kind)}</b></td>
       <td>${r.kind==='login_failed' ? `<span dir="ltr">${escH(r.phone_tried||'—')}</span>` : (r.kind==='login_suspended' && !r.user_id) ? (()=>{ const su = (state.users||[]).find(u=>u.phone && u.phone===r.phone_tried); return su ? escH(su.name)+` <span class="file-hint" dir="ltr">${escH(r.phone_tried||'')}</span>` : `<span dir="ltr">${escH(r.phone_tried||'—')}</span>`; })() : escH(secUserName(r.user_id))}${r.message?`<div class="file-hint">${escH(r.message)}</div>`:''}</td>
       <td dir="ltr">${escH(r.ip||'—')}</td><td title="${escH((r.device&&r.device.ua)||'')}">${escH(qyUaShort(r.device))}<div class="file-hint">${escH((r.device&&r.device.tz)||'')}</div></td>
-      <td>${n ? (n>=5?`<b style="color:var(--red)">${n} ⚠</b>`:n) : ''}</td><td>${r.kind==='login_failed' ? done('qy_client_events',r.id,r) : ''}</td></tr>`; }).join('');
+      <td>${n ? (n>=5?`<b style="color:var(--red)">${n} ⚠</b>`:n) : ''}</td><td>${secReviewable('login', r) ? done('qy_client_events',r.id,r) : ''}</td></tr>`; }).join('');
   }
-  const tbl = rows.length ? `<div style="overflow-x:auto;"><table class="exec-table sec-tbl" data-qyl="sec_${tab}" data-qyl-title="سجل الأمان — ${tab==='alerts'?'التنبيهات':tab==='errors'?'الأخطاء':'الدخول'}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` :
+  const tbl = rows.length ? `<div style="overflow-x:auto;"><template id="secBulkTpl"><button class="btn btn-ghost btn-md" title="يعلّم السطور المؤشَّر عليها بأنها روجعت" data-on-click="secMarkSelected">مراجعة المحدد</button></template><table class="exec-table sec-tbl" data-qyl="sec_${tab}" data-qyl-bulk="secBulkTpl" data-qyl-title="سجل الأمان — ${tab==='alerts'?'التنبيهات':tab==='errors'?'الأخطاء':'الدخول'}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` :
     `<p class="file-hint" style="padding:18px 4px;">${!L||L.loading?'جارٍ التحميل…':'لا توجد سجلات في هذا العرض.'}</p>`;
   app.innerHTML = wrapWithAdminSidebar(`
     <h1>سجل الأمان والأخطاء</h1>
@@ -1798,13 +1801,22 @@ function renderSecurityLog(app){
       ${tbl}
       <div class="actions-row" data-bar-actions>
         <button class="btn btn-primary btn-md" title="يعيد تحميل السجلات من قاعدة البيانات" data-on-click="#31">تحديث</button>
-        ${tab!=='login' || rows.some(r=>r.kind==='login_failed') ? `<button class="btn btn-ghost btn-md" title="يعلّم كل السطور الظاهرة الآن بأنها روجعت" data-on-click="secMarkAllShown">مراجعة الكل</button>` : ''}
+        ${rows.some(r=>!r.reviewed && secReviewable(tab, r)) ? `<button class="btn btn-ghost btn-md" title="يعلّم كل السطور الظاهرة الآن بأنها روجعت" data-on-click="secMarkAllShown">مراجعة الكل</button>` : ''}
       </div>
     </div>`);
 }
 function secMarkAllShown(){
-  const tab = state.secTab || 'alerts', rows = secVisibleRows().filter(r=>!r.reviewed && (tab!=='login' || r.kind==='login_failed'));
+  const tab = state.secTab || 'alerts', rows = secVisibleRows().filter(r=>!r.reviewed && secReviewable(tab, r));
   secMarkReviewed(tab==='alerts' ? 'qy_audit_alerts' : 'qy_client_events', rows.map(r=>r.id));
+}
+// مراجعة السطور المؤشَّر عليها فقط (أسفل الجدول بجانب أسهم التنقل)
+async function secMarkSelected(){
+  const tab = state.secTab || 'alerts', key = 'sec_'+tab;
+  const want = new Set(qylSelRows(key).map(tr=>tr.getAttribute('data-id')));
+  const ids = secVisibleRows().filter(r=>want.has(String(r.id)) && !r.reviewed && secReviewable(tab, r)).map(r=>r.id);
+  if(!ids.length){ showToast('لا يوجد في المحدد سطر يحتاج مراجعة','info'); return; }
+  await secMarkReviewed(tab==='alerts' ? 'qy_audit_alerts' : 'qy_client_events', ids);
+  qylSelClear(key);
 }
 
 
