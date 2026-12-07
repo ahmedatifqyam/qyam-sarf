@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.80.3', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.81.0', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17248,7 +17248,17 @@ function cusExportData(){
   return {title: 'كشف عهدة: ' + (kc.purpose || req.reason || '') + ' — ' + holder + ' — طلب ' + (req.number||'') + ' — البند: ' + (bi ? bi.name : '—') + ' — الحالة: ' + st,
     period: '', head:['#','النوع','الوصف','رقم الفاتورة','التاريخ','صرف','قبض','الرصيد','حالة السطر'], body, numIdx:new Set([5,6,7]),
     nosum: body.map((r,i)=>i===0), flags: body.map((r,i)=>({open:i===0})),
-    totRow:['المجموع (المتبقي في الرصيد)','','','','',E,R,B,''], company:(state.companies.find(c=>c.id===kc.companyId)||{}).nameAr || ''};
+    totRow:['المجموع (المتبقي في الرصيد)','','','','',E,R,B,''], company:(state.companies.find(c=>c.id===kc.companyId)||{}).nameAr || '',
+    // صور السندات في ملف PDF: كل سند في صفحة (تُحمَّل 6 معاً)
+    pdfPages: async ()=>{
+      state.cusImgs = state.cusImgs || {}; const need = L.filter(l=>l.hasImage && !state.cusImgs[l.id]); let got = 0;
+      const one = async l => { const r = await db.rpc('qy_custody_line_image', {p_id:l.id}); state.cusImgs[l.id] = (r && !r.error && r.data) ? r.data : 'x'; got++; };
+      for(let i = 0; i < need.length; i += 6){ await Promise.all(need.slice(i, i+6).map(one)); if(need.length > 6) showToast(`جارٍ تحميل صور السندات… ${got} من ${need.length}`, 'info'); }
+      const out = [];
+      L.forEach((l,i)=>{ if(!l.hasImage) return; const imgs = cusParseImgs(state.cusImgs[l.id]);
+        imgs.forEach((u,k)=>out.push({src:u, rot:cusRotGet(cusRotKey(l.id,k)), caption:`سند ${i+1}${imgs.length>1 ? ' — صورة '+(k+1)+' من '+imgs.length : ''} · ${l.description} · ${fmtKWDPlain(l.amount).replace(/[\u200e\u200f\u2066-\u2069]/g,'')} د.ك`})); });
+      return out;
+    }};
 }
 window.cusExportData = cusExportData;
 async function printCustodySettlement(){
@@ -23025,11 +23035,74 @@ async function qyExportData(fmt, d){
   box.innerHTML = `<h1>${escH(d.title)}</h1><div class="qp-sub">${escH(company)}${d.period ? ' · الفترة: '+escH(d.period) : ''} · طُبع ${dmyStr(qylToday())} · ${d.body.length} سجل</div>
     <table><thead><tr>${d.head.map(h=>`<th>${escH(h)}</th>`).join('')}</tr></thead><tbody>${d.body.map((r,i)=>`<tr class="${trCls(i)}">${r.map(cell).join('')}</tr>`).join('')}</tbody>
     ${totRow ? `<tfoot><tr>${totRow.map((v,j)=> j===0 ? `<td>${escH(String(v))}</td>` : cell(v,j)).join('')}</tr></tfoot>` : ''}</table>`;
+  // (1.81.0) ينزل ملف PDF مباشرة مثل Excel؛ نافذة الطباعة احتياط فقط إن تعذّر تحميل أداة PDF
+  try{
+    const extra = d.pdfPages ? await d.pdfPages() : [];
+    await qyPdfDownload(box.innerHTML, qylFileName(d), extra); return;
+  }catch(e){ console.warn('qyPdfDownload', e); showToast('تعذّر تجهيز ملف PDF مباشرة — ستُفتح نافذة الطباعة','error'); }
   document.body.appendChild(box); document.body.classList.add('printing-qyl');
   const t0 = document.title; document.title = qylFileName(d);
   const done = () => { document.body.classList.remove('printing-qyl'); const b = document.getElementById('qylPrintSheet'); if(b) b.remove(); document.title = t0; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   setTimeout(()=>{ window.print(); setTimeout(()=>{ if(document.body.classList.contains('printing-qyl') && !window.matchMedia('print').matches) done(); }, 1500); }, 150);
+}
+// ===== (1.81.0) ملف PDF ينزل مباشرة: الورقة تُرسم صورةً بخط المتصفح (فالعربي سليم) ثم تُقسم على صفحات A4 دون قطع سطر =====
+async function qyLoadPdfLibs(){
+  const load = src => new Promise((ok, ko)=>{ const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+  if(!window.html2canvas) await load('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+  if(!(window.jspdf && window.jspdf.jsPDF)) await load('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  return window.jspdf.jsPDF;
+}
+// html: محتوى الورقة (بنفس تنسيق ورقة التصدير)، extra: صفحات صور [{caption, src, rot}] كل واحدة في صفحة مستقلة
+async function qyPdfDownload(html, name, extra){
+  showToast('جارٍ تجهيز ملف PDF…', 'info');
+  const JsPDF = await qyLoadPdfLibs();
+  const doc = new JsPDF({unit:'mm', format:'a4', orientation:'portrait', compress:true});
+  const PW = 210, PH = 297, M = 12, CW = PW - 2*M, CH = PH - 2*M;
+  const stage = document.createElement('div'); stage.className = 'qy-pdf'; stage.dir = 'rtl';
+  stage.style.cssText = 'position:fixed;left:-20000px;top:0;width:718px;background:#fff;';
+  stage.innerHTML = html; document.body.appendChild(stage);
+  try{
+    await new Promise(r=>setTimeout(r,50));
+    const W = stage.offsetWidth, pxPerMm = W / CW, pageH = Math.floor(CH * pxPerMm), sr = stage.getBoundingClientRect();
+    // أماكن القطع المسموحة: نهاية كل سطر جدول وكل كتلة
+    const cuts = new Set([stage.scrollHeight]);
+    stage.querySelectorAll('tr, h1, h2, .qp-sub, p, table').forEach(e=>{ const b = Math.round(e.getBoundingClientRect().bottom - sr.top); if(b>0) cuts.add(b); });
+    const cs = [...cuts].sort((a,b)=>a-b), total = stage.scrollHeight;
+    const canvas = await html2canvas(stage, {scale:2, backgroundColor:'#ffffff', useCORS:true, logging:false, windowWidth:W});
+    const k = canvas.height / total; let y = 0, first = true;
+    while(y < total - 1){
+      let end = cs.filter(c=>c > y && c <= y + pageH).pop(); if(!end || end <= y) end = Math.min(y + pageH, total);
+      const sl = document.createElement('canvas'); sl.width = canvas.width; sl.height = Math.max(1, Math.round((end - y) * k));
+      sl.getContext('2d').drawImage(canvas, 0, Math.round(y*k), canvas.width, sl.height, 0, 0, sl.width, sl.height);
+      if(!first) doc.addPage(); first = false;
+      doc.addImage(sl.toDataURL('image/jpeg', 0.9), 'JPEG', M, M, CW, (end - y) / pxPerMm);
+      y = end;
+    }
+  } finally { stage.remove(); }
+  // صفحات الصور: العنوان أعلى الصفحة ثم الصورة بأكبر حجم يسعه A4 مع دورانها المحفوظ
+  let n = 0;
+  for(const pg of (extra||[])){
+    n++; if((extra.length > 5) && n % 5 === 0) showToast(`جارٍ إضافة صور السندات… ${n} من ${extra.length}`, 'info');
+    const c = document.createElement('canvas'); c.width = 1240; c.height = 1754; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.direction = 'rtl'; g.textAlign = 'right'; g.fillStyle = '#1F3A5F'; g.font = 'bold 30px Tajawal, Arial, sans-serif';
+    g.fillText(pg.caption || '', c.width - 70, 90, c.width - 140);
+    g.strokeStyle = '#1F3A5F'; g.lineWidth = 2; g.beginPath(); g.moveTo(70, 112); g.lineTo(c.width - 70, 112); g.stroke();
+    const bx = 70, by = 135, bw = c.width - 140, bh = c.height - by - 70;
+    if(String(pg.src||'').startsWith('data:application/pdf')){
+      g.font = 'bold 28px Tajawal, Arial, sans-serif'; g.fillStyle = '#b91c1c'; g.fillText('هذا السند ملف PDF — يُفتح من صفحة العهدة، ولا يُدمج صورةً هنا', c.width - 70, by + 60, bw);
+    } else {
+      const img = await new Promise(ok=>{ const im = new Image(); im.onload = ()=>ok(im); im.onerror = ()=>ok(null); im.src = pg.src; });
+      if(img){ const rot = ((Number(pg.rot)||0) % 360 + 360) % 360, sw = (rot===90||rot===270) ? img.height : img.width, sh = (rot===90||rot===270) ? img.width : img.height;
+        const sc = Math.min(bw / sw, bh / sh), dw = sw*sc, dh = sh*sc;
+        g.save(); g.translate(bx + bw/2, by + dh/2); g.rotate(rot*Math.PI/180);
+        const iw = img.width*sc, ih = img.height*sc; g.drawImage(img, -iw/2, -ih/2, iw, ih); g.restore(); }
+    }
+    doc.addPage(); doc.addImage(c.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, PW, PH);
+  }
+  doc.save((name || 'تصدير') + '.pdf');
+  showToast('نزل ملف PDF', 'success');
 }
 function qylDownload(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 

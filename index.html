@@ -2457,6 +2457,16 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
     #app .pj-csel,#app .cx-ph-tools select,#app .qyl-bar select,#app .seclog-filt select,#app .gl-tools select,#app .led-tools select{width:180px !important;min-width:0 !important;max-width:180px !important;flex:0 0 180px;}
     #app :is(.row,.uf-flex):has(input.qy-search) > *:has(> select){flex:0 0 180px !important;max-width:180px !important;} #app :is(.row,.uf-flex):has(input.qy-search) > *:has(> input.qy-search){flex:0 0 280px !important;max-width:280px !important;} }
   #qylPrintSheet{display:none;}
+  /* (1.81.0) ورقة PDF المباشر: نفس تنسيق ورقة التصدير المطبوعة، تُرسم خارج الشاشة */
+  .qy-pdf{color:#000;background:#fff;font-size:12px;direction:rtl;text-align:right;padding:2px;font-family:inherit;}
+  .qy-pdf h1{font-size:18px;margin:0 0 4px;color:#1F3A5F;} .qy-pdf .qp-sub{color:#222;margin-bottom:10px;}
+  .qy-pdf table{width:100%;border-collapse:collapse;}
+  .qy-pdf th,.qy-pdf td{border:1px solid #D6DCE4;padding:4px 6px;text-align:right;vertical-align:top;}
+  .qy-pdf th{background:#1F3A5F;color:#fff;font-weight:700;font-size:12.5px;text-align:center;vertical-align:middle;}
+  .qy-pdf tr.qp-b td{background:#EEF3F9;} .qy-pdf tr.qp-sub2 td{background:#E3EAF3;color:#1F3A5F;font-weight:700;}
+  .qy-pdf tr.qp-open td{background:#FFF4D6;font-weight:700;} .qy-pdf tr.qp-void td{color:#8A8A8A;text-decoration:line-through;}
+  .qy-pdf .qp-n{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;}
+  .qy-pdf tfoot td{font-weight:700;font-size:13px;background:#D9E3F0;border-top:2px solid #1F3A5F;}
   @media print{
     body.printing-qyl > *:not(#qylPrintSheet){display:none !important;}
     /* (1.76.0) هامش 12 ملم لكل التصدير PDF وكشف المشروع (صفحة مسمّاة) — لا يغلب هامش الصفر لورقة الطلب */
@@ -3931,6 +3941,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=e18f2d9038"></script>
+<script src="app.js?v=6c7743655d"></script>
 </body>
 </html>
