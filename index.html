@@ -1794,6 +1794,18 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .cus-gal-arr[disabled]{opacity:.25;cursor:default;}
   .cus-gal-arr.prev{right:4px;} .cus-gal-arr.next{left:4px;}
   .cus-gal-cnt{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);background:rgba(27,39,51,.65);color:#fff;font-size:var(--fs-hint);border-radius:10px;padding:1px 8px;direction:ltr;}
+  /* (1.82.0) تكبير المستند وتحريكه */
+  .qz-v{position:relative;overflow:hidden;touch-action:pan-x pan-y;}
+  .qz-v.qz-on{touch-action:none;cursor:grab;} .qz-v.qz-drag{cursor:grabbing;}
+  .qz-v .qz-l{transform-origin:0 0;}
+  .qz-v img{-webkit-user-drag:none;user-select:none;}
+  .cus-a4 > .qz-l{position:absolute;inset:0;}
+  .cus-zoom-in.qz-v{overflow:hidden;} .cus-zoom-in > .qz-l{width:100%;height:100%;display:flex;align-items:center;justify-content:center;}
+  .qz-v.qz-flow{display:block;} .qz-flow > .qz-l img{display:block;margin:0 auto;}
+  .qz-t{position:absolute;bottom:8px;left:8px;display:flex;gap:4px;z-index:3;}
+  .qz-b{width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.92);color:var(--ink-text,#1f2937);font-weight:700;font-size:var(--fs-body);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15);}
+  .qz-b.qz-pc{width:65px;font-size:var(--fs-label);}
+  .qz-b:hover{background:#fff;}
   .cus-zoom{position:fixed;inset:0;z-index:80;background:rgba(10,14,20,.94);display:flex;align-items:center;justify-content:center;}
   .cus-zoom-in{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:auto;}
   .cus-zoom-in img{max-width:100%;max-height:100%;object-fit:contain;} .cus-zoom-in iframe{width:100%;height:100%;border:0;background:var(--card);}
@@ -3941,6 +3953,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=5879b7747e"></script>
+<script src="app.js?v=ee11200567"></script>
 </body>
 </html>

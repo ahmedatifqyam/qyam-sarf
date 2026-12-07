@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.81.1', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.82.0', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -6688,7 +6688,7 @@ function renderAttachmentsModal(){
     <div class="file-preview-body" style="max-height:62vh;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b>${escH(m.preview.title)}</b>
         <button type="button" class="btn btn-ghost btn-xs" data-on-click="attClosePreview">رجوع للقائمة</button></div>
-      ${m.preview.loading ? '<p class="sub">جارٍ تجهيز المعاينة…</p>' : m.preview.pages.map(u=>`<img src="${escH(safeDataUrl(u))}" style="margin-bottom:10px;border:1px solid var(--line);">`).join('')}
+      ${m.preview.loading ? '<p class="sub">جارٍ تجهيز المعاينة…</p>' : m.preview.pages.map(u=>`<div class="qz-v qz-flow" style="margin-bottom:10px;border:1px solid var(--line);"><div class="qz-l"><img src="${escH(safeDataUrl(u))}" alt="صفحة المرفق"></div>${qzTools()}</div>`).join('')}
     </div>` : '';
   const upload = m.preview ? '' : `
     <div style="margin-top:14px;padding:12px;background:var(--paper);border-radius:8px;">
@@ -6774,7 +6774,7 @@ function renderFilePreviewModal(){
           </div>
         </div>
         <div class="file-preview-body">
-          <img src="${escH(m.dataUrl)}" alt="${escH(m.fileName)}">
+          <div class="qz-v qz-flow"><div class="qz-l"><img src="${escH(m.dataUrl)}" alt="${escH(m.fileName)}"></div>${qzTools()}</div>
         </div>
       </div>
     </div>
@@ -16999,9 +16999,50 @@ function cusRotate(){
   try{ localStorage.setItem('qy_cusrot', JSON.stringify(state.cusRot)); }catch(e){}
   cusPrevRefresh();
 }
+// ===== (1.82.0) تكبير صور المستندات وتحريكها — موحّد في كل عارض مستند =====
+// البكرة تكبّر عند المؤشر (حتى 5 أضعاف)، السحب يحرّك بعد التكبير، ضغطتان ترجعانه، والإصبعان على الهاتف
+function qzTools(){
+  return `<div class="qz-t no-print"><button type="button" class="qz-b" data-qz="in" title="تكبير (أو البكرة)" aria-label="تكبير">＋</button><button type="button" class="qz-b" data-qz="out" title="تصغير" aria-label="تصغير">－</button><button type="button" class="qz-b qz-pc" data-qz="reset" title="الرجوع للحجم العادي (أو ضغطتان على المستند)">100%</button></div>`;
+}
+(function(){
+  const Z = {min:1, max:5};
+  const st = v => v._qz || (v._qz = {s:1, x:0, y:0});
+  const apply = v => { const q = st(v), l = v.querySelector(':scope > .qz-l'); if(!l) return;
+    const w = v.clientWidth, h = v.clientHeight;
+    q.x = Math.min(0, Math.max(w - w*q.s, q.x)); q.y = Math.min(0, Math.max(h - h*q.s, q.y));
+    l.style.transform = q.s===1 ? '' : `translate(${q.x}px,${q.y}px) scale(${q.s})`;
+    v.classList.toggle('qz-on', q.s > 1.001);
+    const pc = v.querySelector(':scope > .qz-t .qz-pc'); if(pc) pc.textContent = Math.round(q.s*100) + '%'; };
+  const zoomAt = (v, cx, cy, s2) => { const q = st(v); s2 = Math.min(Z.max, Math.max(Z.min, s2));
+    q.x = cx - (cx - q.x) * (s2 / q.s); q.y = cy - (cy - q.y) * (s2 / q.s); q.s = s2; if(s2===1){ q.x = 0; q.y = 0; } apply(v); };
+  const rel = (v, e) => { const r = v.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  document.addEventListener('wheel', e=>{ const v = e.target.closest && e.target.closest('.qz-v'); if(!v || e.target.closest('.qz-t')) return;
+    e.preventDefault(); const [cx, cy] = rel(v, e); zoomAt(v, cx, cy, st(v).s * (e.deltaY < 0 ? 1.2 : 1/1.2)); }, {passive:false});
+  document.addEventListener('click', e=>{ const b = e.target.closest && e.target.closest('.qz-b'); if(!b) return; const v = b.closest('.qz-v'); if(!v) return;
+    e.preventDefault(); e.stopPropagation(); const a = b.getAttribute('data-qz'), w = v.clientWidth/2, h = v.clientHeight/2;
+    if(a==='reset') zoomAt(v, 0, 0, 1); else zoomAt(v, w, h, st(v).s * (a==='in' ? 1.4 : 1/1.4)); }, true);
+  document.addEventListener('dblclick', e=>{ const v = e.target.closest && e.target.closest('.qz-v'); if(!v || e.target.closest('.qz-t')) return;
+    const [cx, cy] = rel(v, e); zoomAt(v, cx, cy, st(v).s > 1 ? 1 : 2.5); });
+  // السحب بالفأرة أو الإصبع، والتكبير بإصبعين
+  const pts = new Map(); let drag = null;
+  document.addEventListener('pointerdown', e=>{ const v = e.target.closest && e.target.closest('.qz-v'); if(!v || e.target.closest('.qz-t')) return;
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY, v});
+    const q = st(v);
+    if(pts.size === 2){ const [a, b] = [...pts.values()]; drag = {v, pinch:true, d0:Math.hypot(a.x-b.x, a.y-b.y), s0:q.s}; }
+    else if(q.s > 1){ drag = {v, x0:e.clientX, y0:e.clientY, qx:q.x, qy:q.y}; v.classList.add('qz-drag'); try{ v.setPointerCapture(e.pointerId); }catch(_){} }
+  });
+  document.addEventListener('pointermove', e=>{ if(!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId); p.x = e.clientX; p.y = e.clientY;
+    if(!drag) return; const v = drag.v, q = st(v);
+    if(drag.pinch && pts.size >= 2){ const [a, b] = [...pts.values()], d = Math.hypot(a.x-b.x, a.y-b.y), r = v.getBoundingClientRect();
+      zoomAt(v, (a.x+b.x)/2 - r.left, (a.y+b.y)/2 - r.top, drag.s0 * d / (drag.d0||1)); }
+    else if(!drag.pinch){ q.x = drag.qx + (e.clientX - drag.x0); q.y = drag.qy + (e.clientY - drag.y0); apply(v); }
+  });
+  const up = e => { pts.delete(e.pointerId); if(drag && (pts.size === 0 || drag.pinch)){ drag.v.classList.remove('qz-drag'); drag = null; } };
+  document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+})();
 function cusA4Html(u, rot){
   if(String(u).startsWith('data:application/pdf')) return `<div class="cus-a4"><iframe src="${u}" title="سند"></iframe></div>`;
-  return `<div class="cus-a4 r${rot}"><img src="${u}" alt="صورة السند" style="--rot:${rot}deg"></div>`;
+  return `<div class="cus-a4 r${rot} qz-v"><div class="qz-l"><img src="${u}" alt="صورة السند" style="--rot:${rot}deg"></div>${qzTools()}</div>`;
 }
 function cusPrevOne(u){
   if(String(u).startsWith('data:application/pdf')) return `<iframe src="${u}" title="سند" style="width:100%;height:520px;border:0;"></iframe>`;
@@ -17029,7 +17070,7 @@ function cusDocPrevInner(l, editable){
   const i = Math.max(0, Math.min(Number(state.cusImgIdx)||0, list.length-1));
   const th = (list.length>1 || editable) ? `<div class="cus-gal-th no-print">${list.map((u,k)=>`<span class="cus-th${k===i ? ' cur' : ''}"><button type="button" class="cus-th-b" data-on-click="cusPicGo" data-on-click-args="${qa([k])}" title="صورة ${k+1}">${String(u).startsWith('data:application/pdf') ? '<span class="cus-th-pdf">PDF</span>' : `<img src="${u}" alt="">`}</button>${editable ? `<button type="button" class="cus-th-x" data-on-click="cusPicDel" data-on-click-args="${qa([k])}" title="حذف هذه الصورة">✕</button>` : ''}</span>`).join('')}</div>` : '';
   const rk = cusRotKey(l ? l.id : 0, i), isPdf = String(list[i]).startsWith('data:application/pdf');
-  return `<div class="cus-gal">${isPdf ? '' : `<div class="no-print"><button type="button" class="btn btn-ghost btn-sm" data-on-click="cusRotate" title="تدوير المستند 90° (للمصوَّر بالعرض)">↻ تدوير المستند</button></div>`}<div class="cus-gal-main" data-swipe="1">${list.length>1 ? `<button type="button" class="cus-gal-arr prev no-print" data-on-click="cusPicStep" data-on-click-args="${qa([-1])}" ${i<=0 ? 'disabled' : ''} aria-label="الصورة السابقة">›</button>` : ''}<div class="cus-gal-zoom" data-on-click="cusPicZoom" title="اضغط للتكبير">${cusA4Html(list[i], cusRotGet(rk))}</div>${list.length>1 ? `<button type="button" class="cus-gal-arr next no-print" data-on-click="cusPicStep" data-on-click-args="${qa([1])}" ${i>=list.length-1 ? 'disabled' : ''} aria-label="الصورة التالية">‹</button><span class="cus-gal-cnt">${i+1} / ${list.length}</span>` : ''}</div>${th}</div>`;
+  return `<div class="cus-gal">${isPdf ? '' : `<div class="no-print"><button type="button" class="btn btn-ghost btn-sm" data-on-click="cusRotate" title="تدوير المستند 90° (للمصوَّر بالعرض)">↻ تدوير المستند</button></div>`}<div class="cus-gal-main" data-swipe="1">${list.length>1 ? `<button type="button" class="cus-gal-arr prev no-print" data-on-click="cusPicStep" data-on-click-args="${qa([-1])}" ${i<=0 ? 'disabled' : ''} aria-label="الصورة السابقة">›</button>` : ''}<div class="cus-gal-zoom" data-on-click="cusPicZoom" title="${window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches ? 'البكرة للتكبير، والسحب لتحريك المستند، وضغطتان للرجوع' : 'اضغط للتكبير'}">${cusA4Html(list[i], cusRotGet(rk))}</div>${list.length>1 ? `<button type="button" class="cus-gal-arr next no-print" data-on-click="cusPicStep" data-on-click-args="${qa([1])}" ${i>=list.length-1 ? 'disabled' : ''} aria-label="الصورة التالية">‹</button><span class="cus-gal-cnt">${i+1} / ${list.length}</span>` : ''}</div>${th}</div>`;
 }
 function cusPrevRefresh(){
   const c = cusCurDoc(), box = document.getElementById('cusDocPrev'); if(!c || !box) return;
@@ -17042,18 +17083,19 @@ function cusPicGo(i){ state.cusImgIdx = Number(i); cusPrevRefresh(); }
 function cusCurList(){ const c = cusCurDoc(); if(!c) return []; if(c.editable && state.cusPics && state.cusPics.list.length) return state.cusPics.list; const raw = c.l && state.cusImgs ? state.cusImgs[c.l.id] : ''; return raw && raw!=='x' ? cusParseImgs(raw) : []; }
 function cusPicStep(d){ const n = cusCurList().length; if(!n) return; const i = Math.max(0, Math.min(n-1, (Number(state.cusImgIdx)||0) + Number(d))); if(i!==(Number(state.cusImgIdx)||0)) cusPicGo(i); }
 function cusPicZoom(){
+  if(window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches) return;   // (1.82.0) بالفأرة: التكبير بالبكرة والسحب داخل الإطار نفسه، والشاشة الكاملة للهاتف
   const list = cusCurList(); if(!list.length) return; let i = Math.max(0, Math.min(Number(state.cusImgIdx)||0, list.length-1));
   const ov = document.createElement('div'); ov.className = 'cus-zoom no-print';
-  const draw = ()=>{ const u = list[i]; ov.innerHTML = `<div class="cus-zoom-in">${String(u).startsWith('data:application/pdf') ? `<iframe src="${u}" title="سند"></iframe>` : `<img src="${u}" alt="صورة السند">`}</div><button type="button" class="cus-zoom-x" aria-label="إغلاق">✕</button>${list.length>1 ? `<span class="cus-gal-cnt">${i+1} / ${list.length}</span>` : ''}`; ov.querySelector('.cus-zoom-x').addEventListener('click', ()=>ov.remove()); };
+  const draw = ()=>{ const u = list[i]; ov.innerHTML = `${String(u).startsWith('data:application/pdf') ? `<div class="cus-zoom-in"><iframe src="${u}" title="سند"></iframe></div>` : `<div class="cus-zoom-in qz-v"><div class="qz-l"><img src="${u}" alt="صورة السند"></div>${qzTools()}</div>`}<button type="button" class="cus-zoom-x" aria-label="إغلاق">✕</button>${list.length>1 ? `<span class="cus-gal-cnt">${i+1} / ${list.length}</span>` : ''}`; ov.querySelector('.cus-zoom-x').addEventListener('click', ()=>ov.remove()); };
   draw(); document.body.appendChild(ov);
   let x0 = null;
   ov.addEventListener('touchstart', e=>{ x0 = e.touches[0].clientX; }, {passive:true});
-  ov.addEventListener('touchend', e=>{ if(x0===null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if(Math.abs(dx)<40) return; const ni = i + (dx>0 ? 1 : -1); if(ni>=0 && ni<list.length){ i = ni; state.cusImgIdx = i; draw(); cusPrevRefresh(); } });
+  ov.addEventListener('touchend', e=>{ if(x0===null || ov.querySelector('.qz-on')){ x0 = null; return; } const dx = e.changedTouches[0].clientX - x0; x0 = null; if(Math.abs(dx)<40) return; const ni = i + (dx>0 ? 1 : -1); if(ni>=0 && ni<list.length){ i = ni; state.cusImgIdx = i; draw(); cusPrevRefresh(); } });
 }
 // السحب يميناً ويساراً على صورة السند ينتقل بين صوره (في الواجهة العربية: السحب لليمين = التالي)
 (function(){ let x0 = null, y0 = null;
   document.addEventListener('touchstart', e=>{ const t = e.target.closest && e.target.closest('[data-swipe]'); if(!t){ x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive:true});
-  document.addEventListener('touchend', e=>{ if(x0===null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if(Math.abs(dx)<40 || Math.abs(dy)>Math.abs(dx)) return; cusPicStep(dx>0 ? 1 : -1); }, {passive:true});
+  document.addEventListener('touchend', e=>{ if(x0===null || (e.target.closest && e.target.closest('.qz-on'))){ x0 = null; return; } const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if(Math.abs(dx)<40 || Math.abs(dy)>Math.abs(dx)) return; cusPicStep(dx>0 ? 1 : -1); }, {passive:true});
 })();
 function cusPicDel(i){
   if(!state.cusPics) return; state.cusPics.list.splice(Number(i),1); state.cusPics.dirty = true;
