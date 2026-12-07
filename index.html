@@ -1803,9 +1803,12 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .cus-gal > .no-print:first-child{position:absolute;top:6px;right:6px;z-index:4;margin:0 !important;}
   .cus-gal > .no-print:first-child .btn{height:34px !important;padding:0 10px;font-size:var(--fs-label);background:rgba(255,255,255,.92);}
   @media (min-width:700px){ .cus-doc-prev .cus-a4{max-width:min(420px, max(260px, calc((100vh - 300px) * .707)));} }
-  .cus-strip-nav{flex-wrap:nowrap !important;gap:8px;}
-  .cus-chips{order:0 !important;flex:1 1 auto !important;flex-wrap:nowrap !important;overflow-x:auto;justify-content:flex-start !important;padding:4px 2px;scrollbar-width:thin;}
-  .cus-chip{flex:0 0 34px;width:34px;height:34px;}
+  /* (1.83.3) الأرقام كلها ظاهرة (لا شريط تمرير)؛ في المراجعة تقع في عمود البيان */
+  .cus-doc-info .cus-strip-nav{flex-wrap:wrap !important;gap:6px;margin-top:14px;}
+  .cus-doc-info .cus-chips{order:-1 !important;flex:1 0 100% !important;flex-wrap:wrap !important;justify-content:flex-start !important;gap:5px;}
+  .cus-doc-info .cus-chip{width:34px;height:34px;}
+  .cus-doc-info .cus-strip-nav .btn{flex:1 1 0;}
+  .st-dot{display:inline-flex;align-items:center;gap:5px;color:var(--c);white-space:nowrap;} .st-dot i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:0 0 8px;}
   /* (1.83.0) مراجعة السندات في الهاتف: كل شيء في شاشة واحدة */
   @media (max-width:699px){
     .cus-rv .cus-docs-head{flex-wrap:nowrap;gap:6px;margin-bottom:6px;font-size:var(--fs-label);white-space:nowrap;overflow:hidden;}
@@ -1819,10 +1822,9 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
     .cus-rv .cus-doc-no{order:3;flex:1 1 auto;margin:0;}
     .cus-rv .cus-doc-meta{order:4;margin:0;}
     .cus-rv .cus-doc-info > :not(.cus-doc-desc):not(.cus-doc-amt):not(.cus-doc-no):not(.cus-doc-meta){order:5;flex:1 0 100%;}
-    .cus-rv .cus-strip-nav{flex-wrap:nowrap;gap:6px;margin-top:6px;padding-top:6px;}
-    .cus-rv .cus-chips{order:0;flex:1 1 auto;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:4px 2px;scrollbar-width:none;}
-    .cus-rv .cus-chip{flex:0 0 32px;width:32px;height:32px;font-size:var(--fs-label);}
-    .cus-rv .cus-strip-nav .btn{flex:0 0 40px;width:40px !important;min-width:0;padding:0;} .cus-rv .cus-sn-t{display:none;}
+    .cus-rv .cus-doc-info .cus-strip-nav{flex:1 0 100%;order:6;margin-top:6px;padding-top:6px;gap:4px;}
+    .cus-rv .cus-doc-info .cus-chips{gap:4px;}
+    .cus-rv .cus-doc-info .cus-chip{width:30px;height:30px;font-size:var(--fs-label);}
     .qz-t{bottom:4px;left:4px;gap:3px;} .qz-b{width:34px;height:34px;} .qz-b.qz-pc{width:52px;}
   }
   .mcus-t .mcus-exp{margin-inline-start:auto;} .mcus-t .mcus-exp .qy-exp-menu{inset-inline-end:0;}
@@ -3983,6 +3985,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=126394f8d3"></script>
+<script src="app.js?v=3c9ec3ce73"></script>
 </body>
 </html>

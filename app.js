@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.83.2', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.83.3', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -16896,7 +16896,7 @@ function custodyLinesTableHtml(kc){
       <td data-l="التاريخ">${l.lineDate ? fmtDateDMY(l.lineDate) : ''}</td>
       ${l.kind==='expense' ? `<td data-l="صرف" class="cus-out"><span>${fmtKWDHtml(l.amount)}</span></td><td class="cus-empty"></td>` : `<td class="cus-empty"></td><td data-l="قبض" class="cus-in"><span>${fmtKWDHtml(l.amount)}</span></td>`}
       <td data-l="الرصيد" class="cus-run"><span>${cusAmtHtml(run)}</span></td>
-      <td data-l="الحالة" class="cus-st${es==='accepted' ? ' st-ok' : es==='rejected' ? ' st-bad' : ''}">${st[es]||'—'}</td>
+      <td data-l="الحالة" class="cus-st${es==='accepted' ? ' st-ok' : es==='rejected' ? ' st-bad' : ''}">${cusStDot(es)}</td>
     </tr>`; }).join('');
   const open0 = Math.round((kc.amount + kc.carriedIn)*1000)/1000;
   return `<table class="app-table cus-lines"><colgroup><col style="width:34px"><col style="width:62px"><col><col style="width:84px"><col style="width:92px"><col style="width:84px"><col style="width:84px"><col style="width:92px"><col style="width:64px"></colgroup><thead><tr><th>#</th><th>النوع</th><th>الوصف</th><th>الفاتورة</th><th>التاريخ</th><th>صرف</th><th>قبض</th><th>الرصيد</th><th>الحالة</th></tr></thead><tbody>
@@ -17228,8 +17228,8 @@ function cusDocsHtml(kc){
   return `<div class="cus-docs${reviewing && l && !editable ? ' cus-rv' : ''}">
     <div class="cus-docs-head no-print"><button type="button" class="cus-docs-back" data-on-click="cusDocsClose" title="رجوع إلى العهدة" aria-label="رجوع">→</button><b>${editable && !l ? 'سند جديد' : (editable ? 'تعديل السند ' + (d.idx+1) : 'سند ' + (d.idx+1) + ' من ' + L.length)}</b><span class="cus-docs-cnt">المتبقي: ${cusAmtHtml(custodySums(kc).B)} د.ك</span>${reviewing ? `<span class="cus-docs-cnt">${kc.status==='acct_review' ? 'ارفض ما يحتاج تصحيحاً فقط' : 'راجعت '+(L.length-nd)+' من '+L.length}</span>` : ''}
       </div>
-    <div class="cus-docs-body${editable ? ' cus-edit' : ''}">${left}<div class="cus-doc-prev" id="cusDocPrev">${prevInner}</div></div>
-    ${strip}${acctBar}${dialog}</div>`;
+    <div class="cus-docs-body${editable ? ' cus-edit' : ''}">${editable ? left : (left ? left.replace(/<\/div>\s*$/, strip + '</div>') : strip)}<div class="cus-doc-prev" id="cusDocPrev">${prevInner}</div></div>
+    ${editable ? strip : ''}${acctBar}${dialog}</div>`;   // (1.83.3) المراجعة: الأرقام كلها في عمود البيان (المساحة الفارغة) لا شريط تمرير
 }
 function cusNodocCapHint(kc, l){
   const co = state.companies.find(c=>c.id===kc.companyId)||{}; if(co.custodyNodocValue==null) return '<div class="file-hint">بلا سقف لهذه الشركة.</div>';
@@ -17415,8 +17415,12 @@ function askNote(o){
   });
 }
 // حالة السطر كما يراها المراجِع: علامات مراجِع آخر لا تُحتسب له (يبدأ مراجعته من البداية)
+// حالة السند بنقطة ملوّنة ونص عريض بلونها (لا كبسولة)
+function cusStDot(es){ const m = {draft:['لم يُراجَع','#6b7280'], accepted:['مقبول','#15803d'], rejected:['مرفوض','#b91c1c']}[es] || ['لم يُراجَع','#6b7280'];
+  return `<span class="st-dot" style="--c:${m[1]}"><i></i><b>${m[0]}</b></span>`; }
 function cusEffStatus(kc, l){
-  if(kc && kc.status==='close_requested' && l.status!=='draft' && l.reviewedById && state.user && l.reviewedById!==state.user.id && cusCanReviewLines(kc)) return 'draft';
+  // ما راجعه غيرك يظهر لك «لم يُراجَع» لتراجعه بنفسك — إلا مراجعة مدير النظام فتُحسب (1.83.3)
+  if(kc && kc.status==='close_requested' && l.status!=='draft' && l.reviewedById && state.user && l.reviewedById!==state.user.id && cusCanReviewLines(kc) && ((userById(l.reviewedById)||{}).role!=='admin')) return 'draft';
   return l.status;
 }
 async function cusSignReject(id){
