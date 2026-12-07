@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.80.0', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.80.1', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17240,7 +17240,7 @@ function cusExportData(){
   let run = r3(V + C);
   const body = [['', '', 'رصيد العهدة (المبلغ + المرحّل)', '', '', '', '', run, '']];
   L.forEach((l,i)=>{ run = r3(run + (l.kind==='receipt' ? l.amount : -l.amount));
-    body.push([i+1, l.kind==='expense' ? 'مصروف' : 'مقبوض', l.description + (l.noDoc ? ' (بلا سند: ' + (l.noDocReason||'') + ')' : ''), l.invoiceNo||'', l.lineDate ? fmtDateDMY(l.lineDate) : '',
+    body.push([i+1, l.kind==='expense' ? 'مصروف' : 'مقبوض', l.description + (l.noDoc ? ' (بلا سند: ' + (l.noDocReason||'') + ')' : ''), l.invoiceNo||'', l.lineDate ? fmtDateDMY(l.lineDate).replace(/[\u200e\u200f\u2066-\u2069]/g,'') : '',
       l.kind==='expense' ? l.amount : '', l.kind==='receipt' ? l.amount : '', run, stl[cusEffStatus(kc,l)]||'']); });
   const holder = (userById(kc.holderId)||{}).name || '—';
   return {title: 'كشف عهدة: ' + (kc.purpose || req.reason || '') + ' — ' + holder + ' — طلب ' + (req.number||'') + ' — البند: ' + (bi ? bi.name : '—') + ' — الحالة: ' + st,
