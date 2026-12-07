@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.83.5', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.83.6', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -17135,17 +17135,25 @@ function cusFocusAmt(){
     try{ el.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(e){}
   }, 250);
 }
+// (1.83.6) تحميل صور السندين التاليين مسبقاً في الخلفية: الانتقال بعد القبول أو الرفض يظهر فوراً بلا انتظار
+const _cusPre = new Set();
+function cusDocsPrefetch(kc, idx){
+  const L = custodyLinesOf(kc); state.cusImgs = state.cusImgs || {};
+  const next = L.slice(idx+1).filter(x=>x.hasImage && !state.cusImgs[x.id] && !_cusPre.has(x.id)).slice(0, 3);
+  next.forEach(x=>{ _cusPre.add(x.id); db.rpc('qy_custody_line_image', {p_id:x.id}).then(r=>{ if(!state.cusImgs[x.id]) state.cusImgs[x.id] = (r && !r.error && r.data) ? r.data : 'x'; }).catch(()=>{}).finally(()=>_cusPre.delete(x.id)); });
+}
 async function cusDocsLoadImg(){
   const d = state.cusDocs; if(!d) return;
   const kc = (state.custodies||[]).find(x=>x.id===d.custodyId); if(!kc) return;
   const l = custodyLinesOf(kc)[d.idx]; if(!l || !l.hasImage) return;
   state.cusImgs = state.cusImgs || {};
-  if(state.cusImgs[l.id] || d.loading===l.id) return;
+  if(state.cusImgs[l.id] || d.loading===l.id){ if(state.cusImgs[l.id]) cusDocsPrefetch(kc, d.idx); return; }
   d.loading = l.id;
   const r = await db.rpc('qy_custody_line_image', {p_id:l.id});
   d.loading = 0;
   if(r && !r.error && r.data) state.cusImgs[l.id] = r.data; else state.cusImgs[l.id] = 'x';
   if(state.cusDocs && custodyLinesOf(kc)[state.cusDocs.idx]===l) cusPrevRefresh();
+  cusDocsPrefetch(kc, d.idx);
 }
 function cusDocsHtml(kc){
   const d = state.cusDocs; if(!d || d.custodyId!==kc.id || !state.custodyLinesReady) return '';

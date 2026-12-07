@@ -1811,8 +1811,12 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .cus-rd .cus-gal > .no-print:first-child .btn{width:40px;height:40px !important;padding:0;font-size:var(--fs-h3);border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.15);}
   .cus-rd .rot-t{display:none;}
   @media (min-width:700px){
-    .cus-rd .cus-docs-body{grid-template-columns:minmax(0,1fr) auto !important;gap:20px;}
-    .cus-rd .cus-doc-prev .cus-a4{width:min(440px, max(260px, calc((100vh - 250px) * .707)));max-width:none !important;}
+    .cus-rd{--a4w:min(440px, max(260px, calc((100vh - 250px) * .707)));}
+    .cus-rd .cus-docs-body{grid-template-columns:minmax(0,1fr) var(--a4w) !important;gap:20px;}
+    .cus-rd .cus-doc-prev{width:var(--a4w);}
+    .cus-rd .cus-doc-prev .cus-a4{width:var(--a4w);max-width:none !important;}
+    /* (1.83.6) أثناء تحميل الصورة: إطار بنفس مقاس الورقة فلا يتحرك شيء في الصفحة */
+    .cus-rd .cus-doc-prev > .empty{width:var(--a4w);aspect-ratio:210/297;display:flex;align-items:center;justify-content:center;background:#eef0f2;border:1px solid var(--line);border-radius:8px;color:var(--muted);box-sizing:border-box;}
   }
   /* (1.83.4) المراجعة على الكمبيوتر: الرأس داخل عمود البيان، والأرقام والسابق/التالي أسفل العمود بعيداً عن القبول والرفض */
   .cus-head-in{display:none;}
@@ -1835,6 +1839,7 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
     .cus-rv .cus-docs-head .cus-docs-cnt{overflow:hidden;text-overflow:ellipsis;}
     .cus-rv .cus-docs-head .cus-docs-back{flex:0 0 auto;}
     .cus-rv .cus-doc-prev{padding:4px;} .cus-rv .cus-doc-prev .cus-a4{max-width:min(100%,34vh);}
+    .cus-rv .cus-doc-prev > .empty{width:min(100%,34vh);aspect-ratio:210/297;margin:0 auto;display:flex;align-items:center;justify-content:center;background:#eef0f2;border:1px solid var(--line);border-radius:8px;box-sizing:border-box;}
     .cus-rv .cus-gal > .no-print:first-child{margin-bottom:4px;}
     .cus-rv .cus-doc-info{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;}
     .cus-rv .cus-doc-desc{order:1;flex:1 1 60%;font-size:var(--fs-h3);margin:0;}
@@ -4005,6 +4010,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=3d7def542e"></script>
+<script src="app.js?v=fefb1c316e"></script>
 </body>
 </html>
