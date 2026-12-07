@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.80.2', APP_VERSION_DATE = '2026-12-07';
+const APP_VERSION = '1.80.3', APP_VERSION_DATE = '2026-12-07';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -7999,7 +7999,7 @@ function moveRowsToBottomBar(){
     // نسطّح الأزرار: أي حاوية وسيطة (مثل زوج معاينة/تحميل) تُفكّك، فيدخل كل زر مباشرة بالصف الواحد
     const flat = [];
     Array.from(row.children).forEach(ch=>{
-      if(ch.classList && ch.classList.contains('qy-exp')) return;   // زر «تصدير ▾» بقائمته يبقى في الصفحة فقط ولا يُفكَّك في الشريط
+      if(ch.classList && ch.classList.contains('qy-exp')){ flat.push(ch); return; }   // زر «تصدير ▾» يدخل الشريط كاملاً بقائمته (لا يُفكَّك)
       if(ch.tagName==='BUTTON' || ch.tagName==='A') flat.push(ch);
       else { const inner = ch.querySelectorAll('button'); if(inner.length) inner.forEach(x=>flat.push(x)); else flat.push(ch); }
     });
@@ -8007,6 +8007,7 @@ function moveRowsToBottomBar(){
       if(/^[→←\s]*رجوع\s*$/.test((btn.textContent||'').trim())) return;   // زر الرجوع ثابت في الشريط
       const copy = btn.cloneNode(true);
       copy.removeAttribute('id');
+      if(copy.classList.contains('qy-exp')){ const b0 = copy.querySelector('.qy-exp-btn'); if(b0) b0.className = b0.className.replace(/\bbtn-(lg2?|md2?|sm2?|xs2?)\b/g,'').trim() + ' btn-sm'; target.appendChild(copy); return; }
       // الشريط السفلي كله بالحجم الخامس (105×40): أزيل أي حجم آخر. الزر المزدوج يبقى سطره الأول فقط، ونصه الكامل في التلميح
       copy.className = copy.className.replace(/\bbtn-(lg2?|md2?|sm2?|xs2?)\b/g,'').trim() + ' btn-sm';
       if(copy.querySelector('.bl1')){
@@ -17254,7 +17255,10 @@ async function printCustodySettlement(){
   const kc = (state.custodies||[]).find(x=>x.id===state.activeCustodyId); if(!kc) return;
   showToast(kc.status==='closed' ? 'جارٍ تجهيز كشف التسوية…' : 'جارٍ تجهيز كشف العهدة…', 'info');
   const L = custodyLinesOf(kc); state.cusImgs = state.cusImgs || {};
-  for(const l of L){ if(l.hasImage && !state.cusImgs[l.id]){ const r = await db.rpc('qy_custody_line_image', {p_id:l.id}); state.cusImgs[l.id] = (r && !r.error && r.data) ? r.data : 'x'; } }
+  // (1.80.3) تحميل صور السندات بالتوازي (6 معاً) بدل واحدة بعد الأخرى — كان يتأخر جداً مع 30 سنداً
+  const need = L.filter(l=>l.hasImage && !state.cusImgs[l.id]); let got = 0;
+  const one = async l => { const r = await db.rpc('qy_custody_line_image', {p_id:l.id}); state.cusImgs[l.id] = (r && !r.error && r.data) ? r.data : 'x'; got++; };
+  for(let i = 0; i < need.length; i += 6){ await Promise.all(need.slice(i, i+6).map(one)); if(need.length > 6) showToast(`جارٍ تحميل صور السندات… ${got} من ${need.length}`, 'info'); }
   const {V, C, R, E, B} = custodySums(kc), req = state.requests.find(r=>r.id===kc.requestId) || {}, bi = (state.budgetItems||[]).find(b=>b.id===kc.budgetItemId);
   const nm = id => (userById(id)||{}).name || '—';
   const coName = (state.companies.find(c=>c.id===kc.companyId)||{}).nameAr || '';
@@ -22934,6 +22938,9 @@ function qyExportBtn(src, types){
 }
 function qyExpClose(except){ document.querySelectorAll('.qy-exp-menu:not([hidden])').forEach(m=>{ if(m!==except) m.hidden = true; }); }
 function qyExpToggle(btn){ const m = btn && btn.parentElement && btn.parentElement.querySelector('.qy-exp-menu'); if(!m) return; qyExpClose(m); m.hidden = !m.hidden;
+  // في الشريط السفلي: القائمة تفتح للأعلى فوق الشريط (لا تُقص داخله)
+  if(!m.hidden && m.closest('.global-floating-bar')){ const r = btn.getBoundingClientRect();
+    Object.assign(m.style, {position:'fixed', top:'auto', bottom:(innerHeight - r.top + 6)+'px', insetInlineEnd:'auto', left:Math.max(8, Math.min(r.left, innerWidth - 160))+'px'}); }
   // (1.42.0) عند وجود سطور محددة: «المحدد فقط» تحت أنواع التصدير
   m.querySelectorAll('.qy-exp-sel').forEach(x=>x.remove());
   const src = m.getAttribute('data-src')||''; if(m.hidden || !src.startsWith('qyl:')) return;
