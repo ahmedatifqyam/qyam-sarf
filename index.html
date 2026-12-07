@@ -1803,6 +1803,15 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .cus-gal > .no-print:first-child{position:absolute;top:6px;right:6px;z-index:4;margin:0 !important;}
   .cus-gal > .no-print:first-child .btn{height:34px !important;padding:0 10px;font-size:var(--fs-label);background:rgba(255,255,255,.92);}
   @media (min-width:700px){ .cus-doc-prev .cus-a4{max-width:min(420px, max(260px, calc((100vh - 300px) * .707)));} }
+  /* (1.84.0) الهاتف: المحتوى يبدأ بعد صف التبويبات بالمسافة الثابتة نفسها (6 بكسل) في كل صفحة — لا هوامش متراكمة فوقه */
+  @media (max-width:699px){
+    :is(#app > .adm-nav2 + *, #app > .adm-nav2 + .m-dup-title + *):not(.m-dup-title){margin-top:0 !important;}
+    :is(#app > .adm-nav2 + :is(.card,.doc), #app > .adm-nav2 + .m-dup-title + :is(.card,.doc)){padding-top:0 !important;}
+    :is(#app > .adm-nav2 + :is(.card,.doc,div:not([class])), #app > .adm-nav2 + .m-dup-title + :is(.card,.doc,div:not([class]))) > :first-child,
+    :is(#app > .adm-nav2 + :is(.card,.doc), #app > .adm-nav2 + .m-dup-title + :is(.card,.doc)) > :first-child > :first-child{margin-top:0 !important;}
+    #app .doc > .cus-docs{margin-top:0 !important;}
+    #app .doc:has(.cus-docs){padding-top:0 !important;}
+  }
   /* (1.83.5) عرض السند بلا إطار مكرر: الورقة وحدها بخلفية محايدة، وعمود المستند بعرضها بالضبط، والتدوير زر مربع داخل الزاوية */
   .cus-rd .cus-doc-prev{padding:0 !important;border:0 !important;background:transparent !important;min-height:0 !important;}
   .cus-rd .cus-gal{padding:0;gap:6px;}
@@ -4010,6 +4019,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=fefb1c316e"></script>
+<script src="app.js?v=828767d700"></script>
 </body>
 </html>
