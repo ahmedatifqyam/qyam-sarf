@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.84.4', APP_VERSION_DATE = '2026-12-08';
+const APP_VERSION = '1.84.5', APP_VERSION_DATE = '2026-12-08';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -8436,16 +8436,6 @@ function adaptTables(){
     }
   });
 }
-// زر التحريك يبقى في منتصف الجزء الظاهر من الجدول على الشاشة (بين الشريط العلوي والسفلي)
-function xsPlaceOne(d){ const sc = d._xsSc; if(!sc || !sc.isConnected) return;
-  const r = sc.getBoundingClientRect(), topLim = 130, botLim = window.innerHeight - 70;
-  const a = Math.max(r.top, topLim), b = Math.min(r.bottom, botLim);
-  const mid = (b > a) ? (a + b)/2 : (r.top + r.bottom)/2;
-  const y = Math.min(Math.max(mid - r.top - 16, 4), Math.max(4, sc.clientHeight - 36));
-  d.style.top = (sc.offsetTop + y) + 'px'; }
-(function(){ let q = 0; const go = ()=>{ q = 0; document.querySelectorAll('#app .xs-shade').forEach(xsPlaceOne); };
-  window.addEventListener('scroll', ()=>{ if(!q) q = requestAnimationFrame(go); }, {passive:true});
-  window.addEventListener('resize', ()=>{ if(!q) q = requestAnimationFrame(go); }); })();
 function scrollHints(){
   const els = [...document.querySelectorAll('#app .adm-tabs2, #app table')].map(e=>e.tagName==='TABLE' ? e.parentElement : e).filter(Boolean);
   [...new Set(els)].forEach(sc=>{
@@ -8471,13 +8461,12 @@ function scrollHints(){
       if(par && getComputedStyle(par).position==='static') par.style.position = 'relative';
       while(sc.nextElementSibling && sc.nextElementSibling.classList.contains('xs-shade')) sc.nextElementSibling.remove();
       // (1.38.1) شريطان بطول الجدول قابلان للضغط: كل ضغطة تحرّك الجدول نحو ما بقي فيه، ويظهر الشريط المقابل للرجوع
-      const XS_W = 32;   // (1.84.4) زر صغير 32×32 في منتصف الجزء الظاهر من الجدول، لا شريط بطول الجدول
+      const XS_W = 14;   // (1.84.5) شريط بطول الجدول بعرض 14 بكسل (كان 22)
       ['l','r'].forEach(side=>{ const d = document.createElement('button'); d.type = 'button'; d.className = 'xs-shade xs-shade-'+side+' no-print';
         d.title = side==='l' ? 'عرض باقي الأعمدة' : 'الرجوع لأول الأعمدة'; d.setAttribute('aria-label', d.title);
         d.innerHTML = `<span class="xs-arr"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${side==='l' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'}"/></svg></span>`;
-        d.style.height = XS_W+'px'; d._xsSc = sc;
-        if(side==='l') d.style.left = (sc.offsetLeft + 4)+'px'; else d.style.left = (sc.offsetLeft + sc.clientWidth - XS_W - 4)+'px';
-        xsPlaceOne(d);
+        d.style.top = sc.offsetTop+'px'; d.style.height = sc.clientHeight+'px';
+        if(side==='l') d.style.left = sc.offsetLeft+'px'; else d.style.left = (sc.offsetLeft + sc.clientWidth - XS_W)+'px';
         d.addEventListener('click', ev=>{ ev.preventDefault(); ev.stopPropagation(); const step = Math.max(160, Math.round(sc.clientWidth * 0.8)); sc.scrollBy({left: side==='l' ? -step : step, behavior:'smooth'}); });
         sc.after(d); });
     }

@@ -3796,8 +3796,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #app .xs-shade .xs-arr svg{width:22px;height:22px;}
   #app .xs-shade .xs-arr{position:static !important;}
 
-  /* (1.84.4) زر التحريك صغير 32×32 بحواف مستديرة في منتصف الجزء الظاهر (لا شريط بطول الجدول) */
-  #app .xs-shade-l, #app .xs-shade-r{width:32px !important;height:32px !important;border-radius:8px !important;box-shadow:0 1px 6px rgba(0,0,0,.18) !important;}
   #app .xs-none{overflow-x:hidden !important;} #app .xs-none > table{min-width:0 !important;width:100% !important;}
 
   /* (1.38.3) سطر العدد تحت عنوان مخفي يصير عنوان البطاقة */
@@ -3987,8 +3985,8 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
     #app table.dup-tbl td.dup-noitem{display:none !important;}
     #app table.dup-tbl td.dup-amt{font-size:var(--fs-h3);font-weight:800;text-align:right;} }
   /* (1.49.1) شريط «عرض باقي الأعمدة» أنحف: 60% من عرضه السابق (36 ← 22) في كل جداول النظام */
-  #app .xs-shade-l, #app .xs-shade-r{width:22px !important;}
-  #app .xs-shade .xs-arr{width:16px !important;height:16px !important;}
+  #app .xs-shade-l, #app .xs-shade-r{width:14px !important;}   /* (1.84.5) كان 22 */
+  #app .xs-shade .xs-arr{width:14px !important;height:14px !important;} #app .xs-shade .xs-arr svg{width:12px !important;height:12px !important;}
   /* (1.50.0) طلب نيابةً عن موظف */
   #app .step-onbehalf{display:block;font-size:var(--fs-xs);color:#b45309;font-weight:700;}
   #app .nr-ob-h{font-weight:500;}
@@ -4018,6 +4016,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=d7646f0728"></script>
+<script src="app.js?v=26f0c63a9c"></script>
 </body>
 </html>
