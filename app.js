@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.91.0', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.92.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -7659,6 +7659,13 @@ function measureAndPaginateBeneficiaries(req, headerHtml, footerHtml, signatureO
   }
 }
 
+function custodyPurposeText(req, holder){
+  const raw = String(req.detailedReason || req.reason || '').trim();
+  let rest = raw.replace(/طلب\s*(صرف\s*)?عهدة/g, '').replace(/عهدة/g, '');
+  String(holder||'').split(/\s+/).filter(w=>w.length>1).forEach(w=>{ rest = rest.split(w).join(''); });
+  rest = rest.replace(/[\s—–\-_:،,.()]+/g, '');
+  return rest.length >= 3 ? raw : '';
+}
 function renderLetterPages(req){
   const docCompany = state.companies.find(c=>c.id===req.companyId);
   // ورقة «طلب صرف عهدة»: العنوان والنص باسم صاحبها وغرضها وموعد تسويتها، والجدول نفسه (بلا خصم ولا إضافي)
@@ -7666,6 +7673,8 @@ function renderLetterPages(req){
   const kc = isCus ? custodyOf(req) : null;
   const cusHolder = isCus ? ((kc && (userById(kc.holderId)||{}).name) || ((req.beneficiaries||[])[0]||{}).name || '') : '';
   const cusDue = kc ? kc.dueCloseAt : '';
+  // (1.92.0) غرض العهدة يُكتب فقط إن كان غرضاً حقيقياً، لا «طلب عهدة — فلان» (خير الكلام ما قل ودل)
+  const cusPurpose = isCus ? custodyPurposeText(req, cusHolder) : '';
   // (1.90.1) الطلب العام يُوجَّه إلى إدارة الشركة لا الإدارة المالية
   const salutationText = req.salutationText || (req.requestType==='general'
     ? 'الإخوة / إدارة ' + (()=>{ const n = String((docCompany && (docCompany.nameAr || docCompany.name)) || '').trim(); return !n ? 'الشركة' : (/^شركة\s/.test(n) ? n : 'شركة ' + n); })()
@@ -7685,10 +7694,12 @@ function renderLetterPages(req){
       <p class="doc-greeting" style="margin:0;padding-right:0;">تحية طيبة وبعد،...</p>
       <span class="doc-red" style="font-size:14px;font-weight:600;text-decoration:underline;">رقم الطلب: ${req.number ? `<bdi dir="${reqNoDir(req.companyId)==='en'?'ltr':'rtl'}">${escH(req.number)}</bdi>` : '— قيد المراجعة —'}</span>
     </div>
-    <div class="doc-subject-bar" style="margin-top:4px;">${isCus ? 'طلب صرف عهدة' : (req.requestType==='payroll' ? 'طلب صرف رواتب' : req.requestType==='reward' ? 'طلب صرف مكافآت' : 'طلب صرف')} – <span>${escH(req.reason)}</span></div>
+    ${isCus
+      ? `<div class="doc-subject-bar" style="margin-top:4px;">الموضوع / طلب صرف عهدة — <span>${escH(cusHolder)}</span></div>`
+      : `<div class="doc-subject-bar" style="margin-top:4px;">${req.requestType==='payroll' ? 'طلب صرف رواتب' : req.requestType==='reward' ? 'طلب صرف مكافآت' : 'طلب صرف'} – <span>${escH(req.reason)}</span></div>`}
     <div style="margin-top:4px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
     ${isCus
-      ? `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، يرجى التكرم بالموافقة على صرف عهدة مالية باسم <span class="doc-red">${escH(cusHolder)}</span> لغرض <span class="doc-red">${escH(req.detailedReason || req.reason)}</span>${cusDue ? `، على أن تُسوّى بالفواتير في موعد أقصاه <span class="doc-red">${fmtDateDMY(cusDue)}</span>` : ''}، وفق الجدول الآتي:</p>`
+      ? `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، نرجو صرف عهدة${cusPurpose ? ` لغرض <span class="doc-red">${escH(cusPurpose)}</span>` : ''} تُسوّى بالفواتير${cusDue ? ` قبل <span class="doc-red">${fmtDateDMY(cusDue)}</span>` : ''}:</p>`
       : `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، ${referenceText} <span class="doc-red">${escH(req.detailedReason || req.reason)}</span> وفق الجدول الآتي:</p>`}`;
 
   const footer = `
