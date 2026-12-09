@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.85.0', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.85.1', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -2988,7 +2988,7 @@ function qiOr(x){ return QI[x] ? qi(x) : escH(x||''); }
 function qi(name, cls){ return QI[name] ? `<svg class="qi${cls ? ' '+cls : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${QI[name]}</svg>` : ''; }
 // رمز كل زر فعل حسب كلمته: الرمز نفسه للفعل نفسه في كل الصفحات، والكلمة تبقى بجانبه
 const BTN_ICON_EXACT = {'اعتماد':'stamp', 'رفض':'rej', 'رفض لأسباب محاسبية':'rej', 'معاينة الطلب':'eye', 'تحميل PDF':'pdf', 'رجوع':'back',
-  'استرجاع':'undo', 'إعادة':'undo', 'تأكيد استلام العهدة':'recv', 'عهدة جديدة':'plus', 'طلب صرف جديد':'plus', 'تأكيد إتمام الصرف':'done',
+  'استرجاع':'undo', 'إعادة':'undo', 'تأكيد استلام العهدة':'recv', 'عهدة جديدة':'plus', 'طلب صرف جديد':'plus', '+ طلب جديد':'plus', 'طلب جديد':'plus', 'تأكيد إتمام الصرف':'done',
   'تسجيل التحويل والمتابعة':'bank', 'إلغاء':'close', 'إلغاء ومسح المسودة':'trash'};
 const BTN_ICON_PREFIX = [['إبطال','ban'], ['حذف','trash'], ['تعديل','pen'], ['حفظ','save'], ['إرسال','send'], ['طباعة','print'], ['معاينة','eye'], ['إضافة','plus']];
 function btnIconFor(t){
@@ -9022,7 +9022,7 @@ function siteMapPages(){
   const u = state.user, role = u.role, isAdmin = role==='admin';
   const P = [];
   P.push({g:'الطلبات', ico:'📋', label:'طلباتي / الرئيسية', desc:'كل طلباتك وما ينتظر قرارك مع حالة كل طلب.', js:[["#12",[]]], guide:'track',
-    btns:[['+ طلب صرف جديد','يبدأ طلب صرف جديداً'],['فلاتر الحالة والبحث','تضييق القائمة بحالة الطلب أو كلمة'],['فتح الطلب','يعرض مساره وسجله وأزرار قراره']]});
+    btns:[['+ طلب جديد','يبدأ طلباً جديداً: صرف أو مكافأة أو عهدة أو راتب أو طلب عام'],['فلاتر الحالة والبحث','تضييق القائمة بحالة الطلب أو كلمة'],['فتح الطلب','يعرض مساره وسجله وأزرار قراره']]});
   P.push({g:'الطلبات', ico:'➕', label:'طلب صرف جديد', desc:'نموذج إنشاء طلب: العنوان والبند والمستفيدون والمرفقات.', js:[["openNewRequestChoice",[]]], guide:'new',
     btns:[['إرسال','يرسل الطلب بعد نافذة المراجعة'],['إلغاء','يتجاهل المسودة'],['+ خصم / + إضافي','يفتح صندوقاً عائماً للمبلغ وحسابه وسببه'],['تعديل (للمستفيد المسجّل)','يُظهر بياناته المحفوظة لتغييرها']]});
   if(canSeeRevenues()){
@@ -9081,10 +9081,10 @@ function renderGlobalFloatingBar(){
   if(state.view==='newRequest' || state.view==='login') return '';
   let buttons = '';
   if(state.view==='dashboard'){
-    buttons = `<button class="btn btn-primary btn-lg" data-on-click="openNewRequestChoice">+ طلب صرف جديد</button>`;
+    buttons = `<button class="btn btn-primary btn-lg" data-on-click="openNewRequestChoice" title="طلب صرف، مكافأة، عهدة، راتب، أو طلب عام بلا صرف">+ طلب جديد</button>`;
   } else if(state.view==='detail'){
     const req = state.requests.find(r=>r.id===state.activeReqId);
-    buttons = req ? `<button class="btn btn-primary btn-md" data-on-click="openPrintPreview" data-on-click-args="${qa([(''+(req.id))])}">معاينة الطلب</button>` : '';
+    buttons = (req && req.requestType!=='general') ? `<button class="btn btn-primary btn-md" data-on-click="openPrintPreview" data-on-click-args="${qa([(''+(req.id))])}">معاينة الطلب</button>` : '';
   } else if(state.view==='printPreview'){
     buttons = `<button class="btn btn-primary btn-lg" data-on-click="#53">طباعة / تحميل PDF</button>`;
   }
@@ -15482,7 +15482,7 @@ function renderDashboard(app){
     listHtml = `<div class="empty">لا توجد طلبات لعرضها حالياً</div>`;
   }
 
-  const newBtn = `<button class="btn btn-primary btn-lg" data-on-click="openNewRequestChoice">+ طلب صرف جديد</button>`;
+  const newBtn = `<button class="btn btn-primary btn-lg" data-on-click="openNewRequestChoice" title="طلب صرف، مكافأة، عهدة، راتب، أو طلب عام بلا صرف">+ طلب جديد</button>`;
   const listTitle = (role==='employee' || isCustomRole(role)) ? 'طلباتي' : 'الطلبات';
 
   const periodMode = state.dashPeriodMode || 'all';
@@ -16930,7 +16930,7 @@ function generalViewHtml(req){
     ${req.detailedReason ? `<div style="margin-top:8px;white-space:pre-wrap;">${escH(req.detailedReason)}</div>` : ''}
     ${pays.length ? `<div class="note-box" style="margin-top:10px;">💳 <b>حُوِّل إلى طلب صرف:</b> ${pays.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([p.id])}" title="يفتح طلب الصرف المحوَّل">${escH(p.number||'قيد المراجعة')} — ${fmtKWDHtml(p.totalAmount)} د.ك</button>`).join(' ')}</div>` : ''}
     ${canConvertGeneral(req) ? `<div class="actions-row no-print" data-bar-actions>
-      <button class="btn btn-primary btn-md2" data-on-click="convertGeneralToPay" data-on-click-args="${qa([req.id])}" title="ينشئ طلب صرف جديداً مربوطاً بهذا الطلب، معبّأً بموضوعه وتكلفته، ويمشي في المسار المالي العادي"><span class="bl1">تحويل إلى</span><span class="bl2">طلب صرف</span></button>
+      <button class="btn btn-primary btn-md2" data-on-click="convertGeneralToPay" data-on-click-args="${qa([req.id])}" title="ينشئ طلب صرف جديداً مربوطاً بهذا الطلب، معبّأً بموضوعه وتكلفته، ويمشي في المسار المالي العادي">تحويل إلى طلب صرف</button>
     </div>` : ''}
   </div>`;
 }
@@ -18189,9 +18189,11 @@ function renderDetail(app){
     return {key:'decision_'+i, label, info, order:ord, uid: okRow ? okRow.approverId : primary.approverId, paper: !!(okRow ? okRow.method==='paper' : isPaperApprover(primary.approverId))};
   });
   // ذيل تنفيذي ثابت لكل الطلبات
-  const tailKeys = ['pending_transfer_request','pending_transfer_approval','pending_disbursement','completed'];
+  // الطلب العام لا ذيل مالياً له: ينتهي «معتمد»
+  const tailKeys = req.requestType==='general' ? ['approved'] : ['pending_transfer_request','pending_transfer_approval','pending_disbursement','completed'];
   const tailSteps = tailKeys.map(key=>{
     if(key==='completed') return {key, label:STEP_LABELS.completed, info:null};
+    if(key==='approved') return {key, label:'معتمد — بلا صرف', info:null};
     const rejected = req.history.find(h=>h.step===key && h.action==='رفض الطلب');
     const approved = req.history.find(h=>h.step===key && (h.action==='اعتماد' || h.action==='تم الصرف'));
     let info = null;
@@ -18204,7 +18206,7 @@ function renderDetail(app){
 
   let idx;
   if(req.status==='rejected') idx = -1;
-  else if(req.status==='completed') idx = displaySteps.length;
+  else if(req.status==='completed' || req.status==='approved') idx = displaySteps.length;
   else if(req.status==='pending_decision'){
     const cur = currentDecisionStep(req);
     idx = cur ? decisionSteps.findIndex(d=>d.order===cur.sequenceOrder) : Math.max(0, decisionSteps.length-1);
