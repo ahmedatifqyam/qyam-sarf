@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.93.2', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.94.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -7701,7 +7701,6 @@ function renderLetterPages(req){
     ${isCus
       ? `<div class="doc-subject-bar" style="margin-top:4px;">الموضوع / طلب صرف عهدة — <span>${escH(cusHolder)}</span></div>`
       : `<div class="doc-subject-bar" style="margin-top:4px;">الموضوع / ${/^\s*(طلب|صرف)/.test(req.reason||'') ? '' : (req.requestType==='payroll' ? 'طلب صرف رواتب' : req.requestType==='reward' ? 'طلب صرف مكافآت' : 'طلب صرف') + ' – '}<span>${escH(req.reason)}</span></div>`}
-    <div style="margin-top:4px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
     ${isCus
       ? `<p class="doc-body-text" style="margin-top:4px;">${escH(refOpen)}، نرجو صرف عهدة${cusPurpose ? ` لغرض <span class="doc-red">${escH(cusPurpose)}</span>` : ''} تُسوّى بالفواتير${cusDue ? ` قبل <span class="doc-red">${fmtDateDMY(cusDue)}</span>` : ''}:</p>`
       : `<p class="doc-body-text" style="margin-top:4px;">${escH(refOpen)}، نرجو ${payDetail ? `صرف <span class="doc-red">${escH(payDetail)}</span>` : 'الصرف'} ${(req.beneficiaries||[]).length > 1 ? 'للمستفيدين المذكورين' : 'للمستفيد المذكور'} بالجدول الآتي:</p>`}`;
@@ -7711,6 +7710,7 @@ function renderLetterPages(req){
       <span style="font-size:13px;font-weight:600;">${amountToArabicWords(req.totalAmount)}</span>
       <span>الإجمالي: ${fmtKWDHtml(req.totalAmount)} د.ك</span>
     </div>
+    <div style="margin-top:6px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
     ${(()=>{ const rs = reqRouteShare(req); return rs ? `<div class="doc-item-split"><span class="dis-h">تحويل إلى ${escH(prjCenterName(req.routeCenterId)||'المركز')}:</span><span class="dis-r">${routeShareLine(rs)}</span>${rs.isDefault ? '<span class="dis-r file-hint">(نسبة دعم المركز المعتادة)</span>' : ''}</div>` : ''; })()}
     ${reqIsMulti(req) ? `<div class="doc-item-split"><span class="dis-h">التوزيع على البنود:</span>${reqItemShares(req).map(sh=>`<span class="dis-r">${escH(((state.budgetItems||[]).find(x=>x.id===sh.itemId)||{}).name || 'غير محدد')}: <b>${fmtKWDHtml(sh.amount)}</b></span>`).join('<span class="dis-sep">·</span>')}</div>` : ''}
     <p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>`;
@@ -7719,7 +7719,7 @@ function renderLetterPages(req){
   if(req.requestType==='general'){
     // (1.89.0) ورقة الطلب العام: نفس الورقة بلا بند ولا جدول ولا إجمالي
     const gHeader = header
-      .replace(/<div style="margin-top:4px;font-size:13px;">[^]*?<\/div>\s*<p class="doc-body-text"[^]*$/, '')
+      .replace(/\s*<p class="doc-body-text"[^]*$/, '')
       .replace(/<div class="doc-subject-bar"([^>]*)>[^]*?<\/div>/, `<div class="doc-subject-bar"$1>الموضوع / <span>${escH(req.reason)}</span></div>`);
     return [`${gHeader}${generalDocBodyHtml(req, true)}<p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>${signatureOverlay || generalPaperNoteHtml(req)}`];
   }
