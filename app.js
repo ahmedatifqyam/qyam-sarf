@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.88.0', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.89.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -7698,6 +7698,13 @@ function renderLetterPages(req){
     <p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>`;
   const signatureOverlay = renderSignatureArea(req);
 
+  if(req.requestType==='general'){
+    // (1.89.0) ورقة الطلب العام: نفس الورقة بلا بند ولا جدول ولا إجمالي
+    const gHeader = header
+      .replace(/<div style="margin-top:4px;font-size:13px;">[^]*?<\/div>\s*<p class="doc-body-text"[^]*$/, '')
+      .replace(/<div class="doc-subject-bar"([^>]*)>[^]*?<\/div>/, `<div class="doc-subject-bar"$1>طلب عام – <span>${escH(req.reason)}</span></div>`);
+    return [`${gHeader}${generalDocBodyHtml(req, true)}<p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>${signatureOverlay}`];
+  }
   const chunks = measureAndPaginateBeneficiaries(req, header, footer, signatureOverlay);
 
   let offset = 0;
@@ -9127,7 +9134,7 @@ function renderGlobalFloatingBar(){
     buttons = `<button class="btn btn-primary btn-lg" data-on-click="openNewRequestChoice" title="طلب صرف، مكافأة، عهدة، راتب، أو طلب عام بلا صرف">+ طلب جديد</button>`;
   } else if(state.view==='detail'){
     const req = state.requests.find(r=>r.id===state.activeReqId);
-    buttons = (req && req.requestType!=='general') ? `<button class="btn btn-primary btn-md" data-on-click="openPrintPreview" data-on-click-args="${qa([(''+(req.id))])}">معاينة الطلب</button>` : '';
+    buttons = req ? `<button class="btn btn-primary btn-md" data-on-click="openPrintPreview" data-on-click-args="${qa([(''+(req.id))])}">معاينة الطلب</button>` : '';
   } else if(state.view==='printPreview'){
     buttons = `<button class="btn btn-primary btn-lg" data-on-click="#53">طباعة / تحميل PDF</button>`;
   }
@@ -16323,6 +16330,7 @@ function renderAppRequestView(req){
 
     ${(()=>{
       // طلب بلا بند: تحذير دائم + إسناد للمحاسب ومدير النظام
+      if(req.requestType==='general') return '';   // (1.89.0) الطلب العام بلا صرف ولا بند
       if(isCenterReq(req)){
         const cu = cxUnit(req.centerId) || {};
         return `<div class="cx-src-box"><b>يُصرف من رصيد «${escH(cu.name||'')}»</b><span>طلب مركز: لا يحتاج بنداً من ميزانية الشركة، ويُخصم من رصيد المركز عند الصرف.</span></div>`;
@@ -16372,7 +16380,7 @@ function renderAppRequestView(req){
         ${bal!=null ? `<span style="margin-right:auto;font-weight:700;font-size:13px;color:${balColor};">رصيد البند: ${fmtKWD(bal)}</span>` : ''}
       </div>`;
     })()}
-    <div class="table-scroll-wrap">
+    ${req.requestType==='general' ? generalDocBodyHtml(req, false) : `<div class="table-scroll-wrap">
       <table class="app-table">
         <colgroup>
           <col style="width:4%;"><col style="width:27%;"><col style="width:29%;">
@@ -16389,8 +16397,19 @@ function renderAppRequestView(req){
     <div class="app-total-box">
       <span style="font-size:13px;font-weight:600;">${amountToArabicWords(req.totalAmount)}</span>
       <span>الإجمالي: ${fmtKWDHtml(req.totalAmount)} د.ك</span>
-    </div>
+    </div>`}
   `;
+}
+// (1.89.0) قلب الطلب العام: بلا جدول — التفاصيل نصاً، والتكلفة التقديرية سطراً مستقلاً
+function generalDocBodyHtml(req, forPrint){
+  const ref = 'بالإشارة إلى الموضوع أعلاه، نرجو التكرم بالموافقة على ما يلي:';
+  const body = String(req.detailedReason || req.reason || '').trim();
+  const cost = req.estCost!=null && Number(req.estCost)>0 ? Number(req.estCost) : 0;
+  return `<div class="gen-doc${forPrint ? ' gen-doc-print' : ''}">
+    <p class="doc-body-text" style="margin-top:6px;">${ref}</p>
+    <div class="gen-doc-body">${escH(body)}</div>
+    ${cost ? `<div class="gen-doc-cost"><span class="gdc-l">التكلفة التقديرية:</span> <b>${fmtKWDHtml(cost)} د.ك</b> <span class="gdc-w">— ${escH(amountToArabicWords(cost))}</span></div>` : ''}
+  </div>`;
 }
 
 function canSeeBudget(){
@@ -16991,6 +17010,13 @@ function generalViewHtml(req){
       <button class="btn btn-primary btn-md2" data-on-click="convertGeneralToPay" data-on-click-args="${qa([req.id])}" title="ينشئ طلب صرف جديداً مربوطاً بهذا الطلب، معبّأً بموضوعه وتكلفته، ويمشي في المسار المالي العادي">تحويل إلى طلب صرف</button>
     </div>` : ''}
   </div>`;
+}
+function generalLinksHtml(req){
+  const pays = generalPayReqs(req);
+  return `${pays.length ? `<div class="note-box gen-box" style="margin-top:10px;">💳 <b>حُوِّل إلى طلب صرف:</b> ${pays.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([p.id])}" title="يفتح طلب الصرف المحوَّل">${escH(p.number||'قيد المراجعة')} — ${fmtKWDHtml(p.totalAmount)} د.ك</button>`).join(' ')}</div>` : ''}
+    ${canConvertGeneral(req) ? `<div class="actions-row no-print" data-bar-actions>
+      <button class="btn btn-primary btn-md2" data-on-click="convertGeneralToPay" data-on-click-args="${qa([req.id])}" title="ينشئ طلب صرف جديداً مربوطاً بهذا الطلب، معبّأً بموضوعه وتكلفته، ويمشي في المسار المالي العادي">تحويل إلى طلب صرف</button>
+    </div>` : ''}`;
 }
 function convertGeneralToPay(id){
   const req = state.requests.find(r=>r.id===id);
@@ -18468,7 +18494,7 @@ function renderDetail(app){
       ${myTurnHtml}
       ${req.sourceRequestId ? (()=>{ const g = state.requests.find(x=>x.id===req.sourceRequestId); return `<div class="note-box gen-box no-print">📝 محوَّل من الطلب العام ${g ? `<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([g.id])}" title="يفتح الطلب العام الأصلي">${escH(g.number||'')} — ${escH(g.reason||'')}</button>` : ''}</div>`; })() : ''}
       ${isCus ? custodyStripHtml(req, kc) : ''}
-      ${req.requestType==='general' ? generalViewHtml(req) : renderAppRequestView(req)}
+      ${renderAppRequestView(req)}${req.requestType==='general' ? generalLinksHtml(req) : ''}
 
       ${req.requestNotes ? `<div class="note-box no-print" style="white-space:pre-wrap;margin-top:10px;"><b>ملاحظات الطلب (داخلية):</b>\n${escH(req.requestNotes)}</div>` : ''}
       ${actionsHtml}
