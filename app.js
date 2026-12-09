@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.87.0', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.88.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -15637,7 +15637,7 @@ function renderDashboard(app){
             const subNoteClass = iAlreadyApproved ? 'note-approved' : 'note-waiting';
             return `
             <div class="req-card" data-on-click="openRequest" data-on-click-args="${qa([(''+(r.id))])}" style="${r.limitExceeded ? 'border:3px solid var(--red);' : ''}${reqStripStyle(r)}">
-              <span data-label="رقم الطلب" class="req-field-value req-field-wrap" style="font-weight:700;">${r.number || `<span style="color:var(--amber);font-size:var(--fs-hint);">⏳ قيد المراجعة${reviewSecondsLeft(r)>0 ? ` <span data-countdown="${r.id}" dir="ltr" style="unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${fmtCountdown(reviewSecondsLeft(r))}</span>` : ''}</span>`}</span>
+              <span data-label="رقم الطلب" class="req-field-value req-field-wrap" style="font-weight:700;">${reqUnitLineHtml(r)}${r.number || `<span style="color:var(--amber);font-size:var(--fs-hint);">⏳ قيد المراجعة${reviewSecondsLeft(r)>0 ? ` <span data-countdown="${r.id}" dir="ltr" style="unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${fmtCountdown(reviewSecondsLeft(r))}</span>` : ''}</span>`}</span>
               <span data-label="الموضوع" class="req-field-value req-field-wrap"${r.isCancelled ? ' style="text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;color:var(--muted);"' : ''}>${escH(r.reason)}${r.requestType==='general' ? ' <span class="custody-tag general-tag">📝 طلب عام</span>' : ''}${r.requestType==='custody' ? ' <span class="custody-tag">💼 عهدة</span>' : ''}${r.limitExceeded ? ' <span class="limit-tag">⚠ تجاوز السقف</span>' : ''}${r.dupWarning ? ` <span class="dup-tag" title="${escH(r.dupWarning)}">⚠ تكرار محتمل</span>` : ''}</span>
               <span data-label="تاريخ الطلب" class="req-field-value">${r.dateGreg ? `<div>${dmyStr(r.dateGreg)}</div><div style="font-size:var(--fs-xs);color:var(--muted);">${createdTimePart}</div>` : '—'}</span>
               <span data-label="تاريخ الصرف" class="req-field-value">${paidEntry ? `<div>${paidDatePart}</div><div style="font-size:var(--fs-xs);color:var(--muted);">${paidTimePart}</div>` : '—'}</span>
@@ -15759,7 +15759,7 @@ function renderOldCoPanel(){
       const pe = (r.history||[]).find(h=>h.action==='تم الصرف');
       const pd = pe ? toWesternDigits(pe.time).split(' ')[0].replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/,(m,d,mo,y)=>dmyJoin(d.padStart(2,'0'),mo.padStart(2,'0'),y)) : '';
       return `<div class="req-card" data-on-click="openRequest" data-on-click-args="${qa([(''+(r.id))])}" style="${reqStripStyle(r)}">
-        <span data-label="رقم الطلب" class="req-field-value req-field-wrap" style="font-weight:700;">${escH(r.number||'قيد المراجعة')}</span>
+        <span data-label="رقم الطلب" class="req-field-value req-field-wrap" style="font-weight:700;">${reqUnitLineHtml(r)}${escH(r.number||'قيد المراجعة')}</span>
         <span data-label="الموضوع" class="req-field-value req-field-wrap"${r.isCancelled?' style="text-decoration:line-through;text-decoration-color:var(--red);color:var(--muted);"':''}>${escH(r.reason||'')}${r.requestType==='custody' ? ' <span class="custody-tag">💼 عهدة</span>' : ''}<div style="font-size:var(--fs-xs);color:var(--muted);">${escH(coName(r.companyId))}</div></span>
         <span data-label="تاريخ الطلب" class="req-field-value">${r.dateGreg ? dmyStr(r.dateGreg) : '—'}</span>
         <span data-label="تاريخ الصرف" class="req-field-value">${pd||'—'}</span>
@@ -16279,6 +16279,7 @@ function renderAppRequestView(req){
         <h1 style="margin:0;color:var(--blue);">${escH(req.reason)}</h1>
       </div>
       <div class="app-req-meta">
+        ${reqUnitLabel(req) ? `<div class="req-unit-line" style="font-size:13px;">${escH(reqUnitLabel(req))}</div>` : ''}
         <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:700;color:var(--red);">
           <span>رقم الطلب:</span>
           ${req.number
@@ -19007,6 +19008,16 @@ function cxResetLedgerView(){ state.cx.ledger=[]; state.cx.payers={}; state.cx.q
 
 // ---------- الشجرة: المركز وبنوده (البند = وحدة تابعة للمركز، لها دفترها) ----------
 function cxUnit(id){ return (state.centers||[]).find(x=>x.id===id); }
+// (1.88.0) الجهة التي صدر منها الطلب: اسم المركز، أو «إدارة الشركة» لطلبات الشركة نفسها
+function reqUnitLabel(r){
+  if(!r) return '';
+  if(r.centerId){ const u = cxUnit(r.centerId); return u ? u.name : ''; }
+  return 'إدارة الشركة';
+}
+function reqUnitLineHtml(r){
+  const t = reqUnitLabel(r);
+  return t ? `<span class="req-unit-line">${escH(t)}</span>` : '';
+}
 // الجذر: أعلى وحدة من نوع «مركز» في السلسلة، وإلا الوحدة نفسها (مطابق لـ qy_unit_root)
 function cxRootOf(id){ let root = id; [id, ...unitAncestorIds(id)].forEach(x=>{ const u = cxUnit(x); if(u && u.kind==='center') root = x; }); return root; }
 function cxBalSet(){ return new Set((state.cx.balances||[]).map(b=>b.center_id)); }
