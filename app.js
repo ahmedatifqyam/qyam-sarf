@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.85.1', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.85.2', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -9538,11 +9538,15 @@ function reviewBeforeSend(o){
   return new Promise(resolve=>{
     const el = qyBodyModal(`<div class="modal-box" style="max-width:min(94vw,560px);max-height:90vh;overflow:auto;text-align:right;">
       <h2 style="margin-top:0;">مراجعة قبل الإرسال</h2>
-      <div class="note-box">
+      ${o.general ? `<div class="note-box gen-box">
+        <div><b>📝 طلب عام — بلا صرف</b></div>
+        <div style="margin-top:4px;"><b>الموضوع:</b> ${escH(o.subject||'')}</div>
+        <div style="margin-top:4px;"><b>التكلفة التقديرية:</b> ${o.estCost ? fmtKWDHtml(o.estCost) + ' د.ك (للعلم — لا تُخصم)' : 'لا توجد'}</div>
+      </div>` : `<div class="note-box">
         <div><b>المبلغ الإجمالي:</b> ${fmtKWDHtml(o.total)} د.ك</div>
         <div class="sub" style="margin-top:4px;">${escH(amountToArabicWords(o.total))}</div>
         <div style="margin-top:6px;"><b>عدد المستفيدين:</b> ${o.count} · <b>البند:</b> ${escH(o.item||'غير محدد')}</div>
-      </div>
+      </div>`}
       ${o.diffs ? `<div class="warn-box" style="margin-top:8px;border-right:4px solid var(--amber);padding:8px 12px;border-radius:8px;">⚠ ${o.diffs} مستفيد بآيبان أو رقم مدني يختلف عن المسجّل: يُحفظ لهذا الطلب فقط، وكُتبت ملحوظة بذلك، ويصل تنبيه للمالية.</div>` : ''}
       <label style="margin-top:10px;">هل لديك ملاحظات على هذا الطلب؟ (اختياري — داخلية لا تُطبع)</label>
       <textarea id="rvNotes" rows="4">${escH(o.notes||'')}</textarea>
@@ -16831,7 +16835,7 @@ function renderNewGeneral(app){
   app.innerHTML = `
     <h1>${editing ? 'تعديل الطلب العام' : 'طلب عام جديد'}</h1>
     <div class="card cus-form">
-      <div class="note-box" style="margin:0 0 10px;">📝 <b>طلب عام</b>: طلب موافقة بلا صرف (خط هاتف، جهاز، صيانة، إذن بنشاط…). يمشي في مسار الاعتماد نفسه، ورقمه من تسلسل طلبات جهتك، ولا يُخصم من أي رصيد. بعد اعتماده يمكن تحويله إلى طلب صرف إن احتاج مالاً.</div>
+      <div class="note-box gen-box" style="margin:0 0 10px;">📝 <b>طلب عام</b>: طلب موافقة بلا صرف (خط هاتف، جهاز، صيانة، إذن بنشاط…). يمشي في مسار الاعتماد نفسه، ورقمه من تسلسل طلبات جهتك، ولا يُخصم من أي رصيد. بعد اعتماده يمكن تحويله إلى طلب صرف إن احتاج مالاً.</div>
       <div class="cf-sec"><span class="cf-n">1</span>الطلب</div>
       <div class="cf-grid">
         <div class="cf-full">
@@ -16894,7 +16898,7 @@ async function submitGeneral(){
   }
   let requestNotes = String(g.notes||'').trim();
   if(!reviewSkipped()){
-    const ans = await reviewBeforeSend({total:0, count:0, item:'طلب عام — بلا صرف', notes:requestNotes, diffs:0});
+    const ans = await reviewBeforeSend({general:true, subject, estCost, total:0, count:0, item:'', notes:requestNotes, diffs:0});
     if(!ans) return false;
     requestNotes = ans.notes;
   }
@@ -16928,7 +16932,7 @@ function generalViewHtml(req){
     </div>
     <div style="margin-top:10px;"><div style="font-weight:700;">الموضوع</div><div style="font-size:var(--fs-lg);font-weight:700;">${escH(req.reason||'')}</div></div>
     ${req.detailedReason ? `<div style="margin-top:8px;white-space:pre-wrap;">${escH(req.detailedReason)}</div>` : ''}
-    ${pays.length ? `<div class="note-box" style="margin-top:10px;">💳 <b>حُوِّل إلى طلب صرف:</b> ${pays.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([p.id])}" title="يفتح طلب الصرف المحوَّل">${escH(p.number||'قيد المراجعة')} — ${fmtKWDHtml(p.totalAmount)} د.ك</button>`).join(' ')}</div>` : ''}
+    ${pays.length ? `<div class="note-box gen-box" style="margin-top:10px;">💳 <b>حُوِّل إلى طلب صرف:</b> ${pays.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([p.id])}" title="يفتح طلب الصرف المحوَّل">${escH(p.number||'قيد المراجعة')} — ${fmtKWDHtml(p.totalAmount)} د.ك</button>`).join(' ')}</div>` : ''}
     ${canConvertGeneral(req) ? `<div class="actions-row no-print" data-bar-actions>
       <button class="btn btn-primary btn-md2" data-on-click="convertGeneralToPay" data-on-click-args="${qa([req.id])}" title="ينشئ طلب صرف جديداً مربوطاً بهذا الطلب، معبّأً بموضوعه وتكلفته، ويمشي في المسار المالي العادي">تحويل إلى طلب صرف</button>
     </div>` : ''}
@@ -18398,7 +18402,7 @@ function renderDetail(app){
       </div>
 
       ${myTurnHtml}
-      ${req.sourceRequestId ? (()=>{ const g = state.requests.find(x=>x.id===req.sourceRequestId); return `<div class="note-box no-print">📝 محوَّل من الطلب العام ${g ? `<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([g.id])}" title="يفتح الطلب العام الأصلي">${escH(g.number||'')} — ${escH(g.reason||'')}</button>` : ''}</div>`; })() : ''}
+      ${req.sourceRequestId ? (()=>{ const g = state.requests.find(x=>x.id===req.sourceRequestId); return `<div class="note-box gen-box no-print">📝 محوَّل من الطلب العام ${g ? `<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([g.id])}" title="يفتح الطلب العام الأصلي">${escH(g.number||'')} — ${escH(g.reason||'')}</button>` : ''}</div>`; })() : ''}
       ${isCus ? custodyStripHtml(req, kc) : ''}
       ${req.requestType==='general' ? generalViewHtml(req) : renderAppRequestView(req)}
 

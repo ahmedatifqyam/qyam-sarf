@@ -2162,7 +2162,7 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   /* اختيار نوع الطلب: أربع بطاقات في صف بعرض 820، والعنوان أكبر من الشرح */
   .nr-choice{max-width:820px;}
   .nr-types,.nr-copy{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px;}
-  .nr-types.nr-types-3{grid-template-columns:repeat(3,1fr);} .nr-types.nr-types-2{grid-template-columns:repeat(2,1fr);} .nr-types.nr-types-1{grid-template-columns:repeat(2,1fr);} .nr-copy{grid-template-columns:repeat(2,1fr);}
+  .nr-types.nr-types-5{grid-template-columns:repeat(5,1fr);} .nr-types.nr-types-3{grid-template-columns:repeat(3,1fr);} .nr-types.nr-types-2{grid-template-columns:repeat(2,1fr);} .nr-types.nr-types-1{grid-template-columns:repeat(2,1fr);} .nr-copy{grid-template-columns:repeat(2,1fr);}
   .nr-type{position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 12px;}
   .nr-type-i{font-size:26px;line-height:1;margin-bottom:4px;display:block;}
   .role-card b.nr-type-t{font-size:var(--fs-h2);font-weight:800;margin:0;color:var(--ink-text);}
@@ -2172,7 +2172,7 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   .nr-choice-sep::before,.nr-choice-sep::after{content:"";flex:1;border-top:1px solid var(--line);}
   @media (max-width:699px){
     .nr-choice h1{margin-bottom:0;} .nr-choice .sub{margin:2px 0 0;}
-    .nr-types,.nr-types.nr-types-3,.nr-types.nr-types-2{grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;}
+    .nr-types,.nr-types.nr-types-5,.nr-types.nr-types-3,.nr-types.nr-types-2{grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;}
     .nr-copy{gap:8px;margin-top:8px;}
     .nr-type{padding:10px;gap:2px;} .nr-type-i{font-size:22px;margin-bottom:2px;}
     .role-card b.nr-type-t{font-size:var(--fs-h3);}
@@ -3229,6 +3229,7 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
   #app .cx-tag{color:var(--muted);} #app .cx-tag-amber{color:var(--amber);} #app .cx-tag-neg, #app .cx-tag-red{color:var(--red);}
   #app .unit-chip{color:var(--muted);margin-inline-start:6px;} #app .unit-chip.on{color:var(--blue);}
   .custody-tag.general-tag{color:#0f766e;}
+  .note-box.gen-box{background:var(--surface-2,#f1f5f9);color:var(--text);border-inline-start:4px solid #0f766e;}
   #app .cx-mini-md > .cx-badge{height:40px;}
   /* أزرار التبديل (شجرة/قائمة…): أزرار مستطيلة عادية بارتفاع 40، والمختار ممتلئ */
   .pj-chip{height:40px !important;border-radius:6px !important;padding:0 16px !important;min-width:105px;}
@@ -4017,6 +4018,6 @@ input.dtx{position:relative;} input.dtx::-webkit-calendar-picker-indicator{posit
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.0.3/qrcode.min.js"></script>
-<script src="app.js?v=92c92e43d9"></script>
+<script src="app.js?v=cb28b20056"></script>
 </body>
 </html>
