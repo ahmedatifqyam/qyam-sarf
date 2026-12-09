@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.92.0', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.93.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -7680,6 +7680,10 @@ function renderLetterPages(req){
     ? 'الإخوة / إدارة ' + (()=>{ const n = String((docCompany && (docCompany.nameAr || docCompany.name)) || '').trim(); return !n ? 'الشركة' : (/^شركة\s/.test(n) ? n : 'شركة ' + n); })()
     : (docCompany ? docCompany.salutationText : 'الإخوة / الإدارة المالية'));
   const referenceText = req.referenceText || (docCompany ? docCompany.referenceText : 'بالإشارة إلى الموضوع أعلاه');
+  // (1.93.0) خير الكلام ما قل ودل: الافتتاح مرة واحدة، والسبب التفصيلي يُكتب فقط إن اختلف عن الموضوع
+  const refOpen = String(referenceText || 'بالإشارة إلى الموضوع أعلاه').trim().replace(/[،,.\s]+$/, '') || 'بالإشارة إلى الموضوع أعلاه';
+  const _norm = s => String(s||'').replace(/[\s،,.:—–\-]+/g, '');
+  const payDetail = (req.detailedReason && _norm(req.detailedReason) !== _norm(req.reason) && !_norm(req.reason).includes(_norm(req.detailedReason))) ? String(req.detailedReason).trim() : '';
 
   const header = `
     <div class="doc-date" dir="ltr">
@@ -7696,11 +7700,11 @@ function renderLetterPages(req){
     </div>
     ${isCus
       ? `<div class="doc-subject-bar" style="margin-top:4px;">الموضوع / طلب صرف عهدة — <span>${escH(cusHolder)}</span></div>`
-      : `<div class="doc-subject-bar" style="margin-top:4px;">${req.requestType==='payroll' ? 'طلب صرف رواتب' : req.requestType==='reward' ? 'طلب صرف مكافآت' : 'طلب صرف'} – <span>${escH(req.reason)}</span></div>`}
+      : `<div class="doc-subject-bar" style="margin-top:4px;">الموضوع / ${req.requestType==='payroll' ? 'طلب صرف رواتب' : req.requestType==='reward' ? 'طلب صرف مكافآت' : 'طلب صرف'} – <span>${escH(req.reason)}</span></div>`}
     <div style="margin-top:4px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
     ${isCus
-      ? `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، نرجو صرف عهدة${cusPurpose ? ` لغرض <span class="doc-red">${escH(cusPurpose)}</span>` : ''} تُسوّى بالفواتير${cusDue ? ` قبل <span class="doc-red">${fmtDateDMY(cusDue)}</span>` : ''}:</p>`
-      : `<p class="doc-body-text" style="margin-top:4px;">بالإشارة إلى الموضوع أعلاه، ${referenceText} <span class="doc-red">${escH(req.detailedReason || req.reason)}</span> وفق الجدول الآتي:</p>`}`;
+      ? `<p class="doc-body-text" style="margin-top:4px;">${escH(refOpen)}، نرجو صرف عهدة${cusPurpose ? ` لغرض <span class="doc-red">${escH(cusPurpose)}</span>` : ''} تُسوّى بالفواتير${cusDue ? ` قبل <span class="doc-red">${fmtDateDMY(cusDue)}</span>` : ''}:</p>`
+      : `<p class="doc-body-text" style="margin-top:4px;">${escH(refOpen)}، نرجو الصرف${payDetail ? ` لـ <span class="doc-red">${escH(payDetail)}</span>` : ''} وفق الجدول الآتي:</p>`}`;
 
   const footer = `
     <div class="app-total-box">
