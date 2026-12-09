@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.90.2', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.91.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -7705,8 +7705,8 @@ function renderLetterPages(req){
     // (1.89.0) ورقة الطلب العام: نفس الورقة بلا بند ولا جدول ولا إجمالي
     const gHeader = header
       .replace(/<div style="margin-top:4px;font-size:13px;">[^]*?<\/div>\s*<p class="doc-body-text"[^]*$/, '')
-      .replace(/<div class="doc-subject-bar"([^>]*)>[^]*?<\/div>/, `<div class="doc-subject-bar"$1>طلب موافقة (بلا صرف) – <span>${escH(req.reason)}</span></div>`);
-    return [`${gHeader}${generalDocBodyHtml(req, true)}<p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>${signatureOverlay}`];
+      .replace(/<div class="doc-subject-bar"([^>]*)>[^]*?<\/div>/, `<div class="doc-subject-bar"$1>الموضوع / <span>${escH(req.reason)}</span></div>`);
+    return [`${gHeader}${generalDocBodyHtml(req, true)}<p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>${signatureOverlay || generalPaperNoteHtml(req)}`];
   }
   const chunks = measureAndPaginateBeneficiaries(req, header, footer, signatureOverlay);
 
@@ -16405,23 +16405,16 @@ function renderAppRequestView(req){
 }
 // (1.89.0) قلب الطلب العام: بلا جدول — التفاصيل نصاً، والتكلفة التقديرية سطراً مستقلاً
 function generalDocBodyHtml(req, forPrint){
+  // (1.91.0) نص متصل كخطاب: التفاصيل بعد «بالإشارة…» مباشرة، ثم التكلفة «مع العلم أن…» إن وُجدت
   const body = String(req.detailedReason || req.reason || '').trim();
   const cost = req.estCost!=null && Number(req.estCost)>0 ? Number(req.estCost) : 0;
-  const paper = !forPrint ? false : (req.history||[]).some(h=>h.action==='اعتماد ورقي');
   return `<div class="gen-doc${forPrint ? ' gen-doc-print' : ''}">
-    ${forPrint ? '' : `<div class="gen-doc-kind">طلب موافقة <span>(بلا صرف)</span></div>`}
-    <p class="doc-body-text gen-doc-intro">بالإشارة إلى الموضوع أعلاه، نرجو التكرم بالموافقة على ما يلي:</p>
-    <div class="gen-doc-box">
-      <div class="gen-doc-box-h">تفاصيل الطلب</div>
-      <div class="gen-doc-body">${escH(body)}</div>
-    </div>
-    ${cost ? `<div class="gen-doc-cost">
-      <div class="gdc-row"><span class="gdc-l">التكلفة التقديرية</span><b class="gdc-v">${fmtKWDHtml(cost)} د.ك</b></div>
-      <div class="gdc-w">${escH(amountToArabicWords(cost))}</div>
-      <div class="gdc-n">للعلم — لا يُصرف مبلغ بهذا الطلب، ويُحوَّل إلى طلب صرف بعد اعتماده إن احتاج</div>
-    </div>` : ''}
-    ${paper ? `<div class="gen-doc-paper">✔ تم اعتماد هذا الطلب ورقياً</div>` : ''}
+    <p class="doc-body-text gen-doc-text">بالإشارة إلى الموضوع أعلاه، <span class="gen-doc-body">${escH(body)}</span></p>
+    ${cost ? `<p class="doc-body-text gen-doc-text">مع العلم أن التكلفة التقديرية <b>${fmtKWDHtml(cost)} د.ك</b> (${escH(amountToArabicWords(cost))}).</p>` : ''}
   </div>`;
+}
+function generalPaperNoteHtml(req){
+  return (req.history||[]).some(h=>h.action==='اعتماد ورقي') ? `<div class="gen-doc-paper">✔ تم اعتماد هذا الطلب ورقياً</div>` : '';
 }
 
 function canSeeBudget(){
