@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.84.5', APP_VERSION_DATE = '2026-12-08';
+const APP_VERSION = '1.85.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -302,7 +302,7 @@ function isUnspecifiedBudget(v){ return !v || v === UNSPECIFIED_BUDGET; }
 const TAIL_FLOW = ['pending_transfer_request','pending_transfer_approval','pending_disbursement','completed'];
 const STEP_LABELS = {
   pending_decision:'قيد اعتماد القرار', pending_transfer_request:'طلب التحويل (المحاسب)',
-  pending_transfer_approval:'اعتماد التحويل (المدير المالي)', pending_disbursement:'إتمام الصرف (المحاسب)', completed:'تم الصرف',
+  pending_transfer_approval:'اعتماد التحويل (المدير المالي)', pending_disbursement:'إتمام الصرف (المحاسب)', completed:'تم الصرف', approved:'معتمد (طلب عام)',
   custody_receipt:'تأكيد استلام العهدة', custody_close:'إقفال العهدة', created:'إنشاء'
 };
 const STATUS_ROLE_MAP = {
@@ -617,6 +617,7 @@ function mapRequestRow(r){
     budgetItemId: r.budget_item_id||null,
     archiveOnly: !!r.archive_only,   // طلب أرشيفي قبل الرصيد الافتتاحي للمركز: لا يُخصم من رصيده ولا يظهر في كشفه
     requestType: r.request_type||'normal',
+    estCost: r.est_cost==null ? null : Number(r.est_cost), sourceRequestId: r.source_request_id||null,
     onBehalfById: r.on_behalf_by_id||'', onBehalfByName: r.on_behalf_by_name||'', awaitingOwner: !!r.awaiting_owner,
     defer: r.defer_kind ? {kind:r.defer_kind, until:r.defer_until||'', projectId:r.defer_project_id||'', projectName:r.defer_project_name||'', reason:r.defer_reason||'',
       byId:r.defer_by_id||'', byName:r.defer_by_name||'', at:r.defer_at||null, metAt:r.defer_met_at||null, releasedAt:r.defer_released_at||null,
@@ -4167,7 +4168,7 @@ function duplicateFromRequest(id){
   if(!req) return;
   state.editingReqId = null;
   let ptype = nrTypeOfReq(req);
-  if(!nrCanType(ptype)){ showToast('ليست لديك صلاحية «' + NR_TYPES[ptype].t + '» — نُسخ كطلب عادي','info'); ptype = 'normal'; }
+  if(!nrCanType(ptype)){ showToast('ليست لديك صلاحية «' + NR_TYPES[ptype].t + '» — نُسخ كطلب صرف','info'); ptype = 'normal'; }
   if(nrIsWc(ptype)) nrWcLoad(); else nrSupLoad();
   state.draft = {
     requestType: ptype,
@@ -4188,9 +4189,9 @@ function renderNewRequestChoice(app){
   const card = (fn, args, i, t, d) => `<div class="role-card nr-type" data-on-click="${fn}"${args ? ` data-on-click-args="${qa(args)}"` : ''}><span class="nr-type-i">${i}</span><b class="nr-type-t">${t}</b><span class="nr-type-d">${d}</span></div>`;
   const types = NR_TYPE_ORDER.filter(nrCanType);
   app.innerHTML = `<div class="nr-choice">
-    <h1>طلب صرف جديد</h1>
+    <h1>طلب جديد</h1>
     <div class="nr-types nr-types-${types.length}">
-      ${types.map(k=>k==='custody' ? card('openNewCustody', null, NR_TYPES[k].i, NR_TYPES[k].t, NR_TYPES[k].d) : card('newDraft', [k], NR_TYPES[k].i, NR_TYPES[k].t, NR_TYPES[k].d)).join('')}
+      ${types.map(k=>k==='custody' ? card('openNewCustody', null, NR_TYPES[k].i, NR_TYPES[k].t, NR_TYPES[k].d) : k==='general' ? card('openNewGeneral', null, NR_TYPES[k].i, NR_TYPES[k].t, NR_TYPES[k].d) : card('newDraft', [k], NR_TYPES[k].i, NR_TYPES[k].t, NR_TYPES[k].d)).join('')}
     </div>
     <div class="nr-choice-sep"><span>أو انسخ من طلب سابق</span></div>
     <div class="nr-copy">
@@ -4261,6 +4262,7 @@ function editRequest(id){
   if(!req || !isEditable(req)) return;
   if(editReqBlocked(req)) return;
   if(req.requestType==='custody'){ openCustodyEdit(req); return; }
+  if(req.requestType==='general'){ openNewGeneral(req); return; }
   state.editingReqId = id;
   // البند و«هل يتكرر» كانا يسقطان من المسودّة، فيفتح النموذج بلا البند المحفوظ
   state.draft = {
@@ -5248,7 +5250,7 @@ async function submitDraftInner(){
 // إنشاء الطلب في القاعدة (مسار الاعتماد والمستفيدون والسجل ونافذة المراجعة) — مشترك بين طلب الصرف وطلب العهدة
 async function createNewRequest(o){
   const {reasonInput, detailedReasonInput, budgetItemId, beneficiaries, beneRows, total, requestNotes, identityDiffs} = o;
-  const isCustody = o.requestType==='custody';
+  const isCustody = o.requestType==='custody', isGeneral = o.requestType==='general';
   const obId = (!isCustody && state.user.role==='admin' && state.draft && state.draft.onBehalfId) ? state.draft.onBehalfId : '';
   const obUser = obId ? state.users.find(u=>u.id===obId) : null;
   if(obId && !obUser){ showToast('الموظف المختار للنيابة غير موجود — أعد اختياره','error'); return false; }
@@ -5362,10 +5364,14 @@ async function createNewRequest(o){
     number_prefix: req.numberPrefix, number_suffix: req.numberSuffix, review_until: req.reviewUntil,
     request_notes: requestNotes || null,
     ...(cxRouteInsert()),
-    ...(isCustody ? {request_type:'custody'} : (nrIsWc(o.requestType) ? {request_type:o.requestType} : {}))
+    ...(isCustody ? {request_type:'custody'} : (nrIsWc(o.requestType) ? {request_type:o.requestType} : {})),
+    ...(isGeneral ? {request_type:'general', est_cost: o.estCost==null ? null : o.estCost} : {}),
+    ...((!isGeneral && !isCustody && state.draft && state.draft.sourceRequestId) ? {source_request_id: state.draft.sourceRequestId} : {})
   });
   if(!(await dbCheck(reqInsert, 'إنشاء الطلب'))) return false;
   if(isCustody) req.requestType = 'custody'; else if(nrIsWc(o.requestType)) req.requestType = o.requestType;
+  if(isGeneral){ req.requestType = 'general'; req.estCost = o.estCost==null ? null : o.estCost; }
+  else if(!isCustody && state.draft && state.draft.sourceRequestId) req.sourceRequestId = state.draft.sourceRequestId;
   // سجل الإنشاء أولاً، فيأتي قبل «اعتمد بإنشائه الطلب» إن سجّله الخادم
   const h0 = req.history[0];
   await dbCheck(await db.from('request_history').insert({request_id:req.id, step:h0.step, actor:h0.actor, user_id:h0.userId, action:h0.action, note:h0.note, time:h0.time, impersonated_by: state.impersonatingFromAdmin||null}), 'حفظ سجل الإنشاء');
@@ -5377,14 +5383,14 @@ async function createNewRequest(o){
     if(!(await dbCheck(chainRes, 'بناء مسار الاعتماد'))){ await db.from('requests').delete().eq('id', req.id); return false; }
     req.approvalSteps = (chainRes.data||[]).map(mapStepRow);
     // المنشئ في أعلى السلسلة: سجّل الخادم إنشاءه اعتماداً له ونقل الطلب إلى المحاسب
-    if(isSelfApproved(req)){ req.status = 'pending_transfer_request'; noteSelfApproval(req); }
+    if(isSelfApproved(req)){ req.status = isGeneral ? 'approved' : 'pending_transfer_request'; noteSelfApproval(req); }
     else if(!req.approvalSteps.length){
       await db.from('requests').delete().eq('id', req.id);
       showToast('تعذّر بناء مسار الاعتماد في الخادم — حدّث الصفحة وحاول مرة أخرى، أو راجع مدير النظام', 'error');
       return false;
     }
   }
-  const beneInsert = await db.from('request_beneficiaries').insert(beneRows.map(r=>({...r, request_id:req.id})));
+  const beneInsert = beneRows.length ? await db.from('request_beneficiaries').insert(beneRows.map(r=>({...r, request_id:req.id}))) : {error:null};
   if(beneInsert.error){
     console.error('إضافة المستفيدين', beneInsert.error);
     const e = beneInsert.error;
@@ -5402,7 +5408,7 @@ async function createNewRequest(o){
   try{ const vc = await db.from('requests').select('verify_code').eq('id', req.id).maybeSingle(); req.verifyCode = (vc && vc.data && vc.data.verify_code) || ''; }catch(e){ req.verifyCode = ''; }
   state.requests.push(req);
   if(ATT_REQ_QUEUE.length) await attFlushReqQueue(req.id);
-  if(!isCustody) clearDraftStorage();
+  if(!isCustody && !isGeneral) clearDraftStorage();
   // تسجيل تجاوز الرصيد إن وُجد
   if((state._pendingOverrunLogs||[]).length){
     state._pendingOverrunLogs.forEach(ol=>logBudgetOverrun(req.id, ol.budgetItemId, ol.stage, ol.requestedAmount, ol.availableBalance));
@@ -5414,7 +5420,7 @@ async function createNewRequest(o){
     showToast('حُفظ الطلب باسم ' + obUser.name + ' بانتظار إرساله — وصله إشعار ليراجعه ويرسله، ويمكنك إرساله أنت من صفحة الطلب', 'success');
   }else if(winMin <= 0){
     await finalizeRequestNow(req, {silent:true});
-    showToast((isCustody ? 'تم إرسال طلب العهدة — رقمه ' : 'تم إرسال الطلب بنجاح — رقمه ') + (req.number||''), 'success');
+    showToast((isCustody ? 'تم إرسال طلب العهدة — رقمه ' : isGeneral ? 'تم إرسال الطلب العام — رقمه ' : 'تم إرسال الطلب بنجاح — رقمه ') + (req.number||''), 'success');
   }else{
     showToast(`${isCustody ? 'تم حفظ طلب العهدة' : 'تم حفظ الطلب'} — أمامك ${winMin} ${winMin===1?'دقيقة':'دقائق'} لمراجعته قبل الإرسال النهائي. `
             + 'لم يأخذ رقماً بعد ولم يصل المعتمدين، ويمكنك تعديله أو حذفه.', 'success');
@@ -5890,7 +5896,7 @@ async function finalizeApprove(req, signatureOverride){
         o.activatedAt = nowIso2;
       }
     }
-    newStatus = nextGroup.length ? 'pending_decision' : 'pending_transfer_request';
+    newStatus = nextGroup.length ? 'pending_decision' : (req.requestType==='general' ? 'approved' : 'pending_transfer_request');
   } else if(req.status==='pending_transfer_request'){
     const company = state.companies.find(c=>c.id===req.companyId);
     if(company && company.cfoDelegationMode==='skip'){
@@ -7203,6 +7209,7 @@ const REQ_CAT = {
   finance: {c:'#2563eb', dot:'🔵', label:'في يد المالية'},
   deferred:{c:'#0e7490', dot:'⏸', label:'مؤجلة الصرف'},
   done:    {c:'#15803d', dot:'🟢', label:'تم الصرف'},
+  approved:{c:'#0f766e', dot:'🟢', label:'معتمد (طلب عام)'},
   rejected:{c:'#b91c1c', dot:'🔴', label:'مرفوض'},
   cancelled:{c:'#9ca3af', dot:'⚪', label:'ملغى'},
   handed:  {c:'#E8A317', dot:'🤝', label:'مسندة إليك'}
@@ -7211,6 +7218,7 @@ function reqCat(r){
   if(r.isCancelled) return 'cancelled';
   if(typeof isUnderReview==='function' && isUnderReview(r) && !['completed','rejected'].includes(r.status) && !TAIL_FLOW.includes(r.status)) return 'review';
   if(r.status==='completed') return 'done';
+  if(r.status==='approved') return 'approved';
   if(r.status==='rejected') return 'rejected';
   if(r.status==='pending_transfer_request' && deferActive(r)) return 'deferred';
   if(TAIL_FLOW.includes(r.status) || ['pending_accountant','pending_cfo'].includes(r.status)) return 'finance';
@@ -7226,7 +7234,7 @@ function handedFromNames(r){
 // الشريط الملوّن على يمين بطاقة الطلب بلون حالته (المسنَد إليك تميّزه شارة اليدين 🤝)
 function reqStripStyle(r){ return `border-right:6px solid ${REQ_CAT[reqCat(r)].c};`; }
 // أزرار الفلتر: مربّع اللون والاسم والعدد، بحد أيمن بلون الحالة وحد أسفل وظل خفيف، وعرض واحد ثابت
-const REQ_CAT_ICON = {review:'review', decision:'hour', finance:'bank', deferred:'cal', done:'done', rejected:'rej', cancelled:'ban', handed:'hand'};
+const REQ_CAT_ICON = {review:'review', decision:'hour', finance:'bank', deferred:'cal', done:'done', approved:'done', rejected:'rej', cancelled:'ban', handed:'hand'};
 function fbtn(k, label, n, on, act, blink, ico, boxC){
   const c = k ? REQ_CAT[k].c : (boxC || '');
   // الرمز بخط رفيع كرموز الشريط الجانبي، وبلون الحد الأيمن نفسه (لون الحالة)
@@ -7251,11 +7259,12 @@ function dashToggleMine(){ state.dashOwner = (state.dashOwner==='mine') ? 'all' 
 function dashToggleCat(k){ state.dashStatusFilter = (state.dashStatusFilter===k) ? 'all' : k; state.dashOwner = 'all'; render(); }
 function dashPickOwner(v){ state.dashOwner = v || 'all'; state.dashStatusFilter = 'all'; render(); }
 function statusLegendHtml_unused(){
-  return `<div class="status-legend no-print">${['review','decision','finance','done','rejected','cancelled','handed'].map(k=>`<span><i style="background:${REQ_CAT[k].c};"></i>${REQ_CAT[k].label}</span>`).join('')}</div>`;
+  return `<div class="status-legend no-print">${['review','decision','finance','done','approved','rejected','cancelled','handed'].map(k=>`<span><i style="background:${REQ_CAT[k].c};"></i>${REQ_CAT[k].label}</span>`).join('')}</div>`;
 }
 function statusBadge(status, isCancelled, isOwnTurn, isBig, overdue){
   if(isCancelled) return `<span class="badge" style="background:var(--line);color:var(--muted);">ملغى</span>`;
   if(status==='completed') return `<span class="badge badge-paid">تم الصرف</span>`;
+  if(status==='approved') return `<span class="badge badge-paid" title="طلب عام اعتمده كل معتمديه — لا صرف فيه">معتمد</span>`;
   if(status==='rejected') return `<span class="badge badge-rejected" title="مرفوض: يحتاج تعديلًا ثم إعادة إرسال" style="white-space:nowrap;">مرفوض</span>`;
   const role = STATUS_ROLE_MAP[status];
   if(!isOwnTurn && TAIL_FLOW.includes(status)){
@@ -7916,6 +7925,7 @@ function render(){
   else if(state.view==='custodyList') renderCustodyList(app);
   else if(state.view==='custody') renderCustodyPage(app);
   else if(state.view==='newCustody') renderNewCustody(app);
+  else if(state.view==='newGeneral') renderNewGeneral(app);
 
   // حقول الدور والشركة وسلسلة الاعتماد يغيّرها مدير النظام وحده (الخادم يمنع غيره) — تُقفل لغيره بدل أن يظهر له خطأ
   if(state.user && state.user.role!=='admin'){
@@ -15581,11 +15591,11 @@ function renderDashboard(app){
             return `
             <div class="req-card" data-on-click="openRequest" data-on-click-args="${qa([(''+(r.id))])}" style="${r.limitExceeded ? 'border:3px solid var(--red);' : ''}${reqStripStyle(r)}">
               <span data-label="رقم الطلب" class="req-field-value req-field-wrap" style="font-weight:700;">${r.number || `<span style="color:var(--amber);font-size:var(--fs-hint);">⏳ قيد المراجعة${reviewSecondsLeft(r)>0 ? ` <span data-countdown="${r.id}" dir="ltr" style="unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${fmtCountdown(reviewSecondsLeft(r))}</span>` : ''}</span>`}</span>
-              <span data-label="الموضوع" class="req-field-value req-field-wrap"${r.isCancelled ? ' style="text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;color:var(--muted);"' : ''}>${escH(r.reason)}${r.requestType==='custody' ? ' <span class="custody-tag">💼 عهدة</span>' : ''}${r.limitExceeded ? ' <span class="limit-tag">⚠ تجاوز السقف</span>' : ''}${r.dupWarning ? ` <span class="dup-tag" title="${escH(r.dupWarning)}">⚠ تكرار محتمل</span>` : ''}</span>
+              <span data-label="الموضوع" class="req-field-value req-field-wrap"${r.isCancelled ? ' style="text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;color:var(--muted);"' : ''}>${escH(r.reason)}${r.requestType==='general' ? ' <span class="custody-tag general-tag">📝 طلب عام</span>' : ''}${r.requestType==='custody' ? ' <span class="custody-tag">💼 عهدة</span>' : ''}${r.limitExceeded ? ' <span class="limit-tag">⚠ تجاوز السقف</span>' : ''}${r.dupWarning ? ` <span class="dup-tag" title="${escH(r.dupWarning)}">⚠ تكرار محتمل</span>` : ''}</span>
               <span data-label="تاريخ الطلب" class="req-field-value">${r.dateGreg ? `<div>${dmyStr(r.dateGreg)}</div><div style="font-size:var(--fs-xs);color:var(--muted);">${createdTimePart}</div>` : '—'}</span>
               <span data-label="تاريخ الصرف" class="req-field-value">${paidEntry ? `<div>${paidDatePart}</div><div style="font-size:var(--fs-xs);color:var(--muted);">${paidTimePart}</div>` : '—'}</span>
               <span data-label="المستفيدون" class="req-field-value" style="padding-right:22px;">${r.beneficiaries.length}</span>
-              <span data-label="المبلغ" class="req-field-value" style="font-weight:700;color:var(--ink-text);">${fmtKWDHtml(r.totalAmount)} د.ك</span>
+              <span data-label="المبلغ" class="req-field-value" style="font-weight:700;color:var(--ink-text);">${r.requestType==='general' ? `<span style="color:var(--muted);font-weight:600;" title="طلب عام بلا صرف${r.estCost ? ' — التكلفة التقديرية ' + fmtKWDPlain(r.estCost) : ''}">بلا صرف</span>` : fmtKWDHtml(r.totalAmount) + ' د.ك'}</span>
               <span data-label="الحالة">
                 ${isUnderReview(r)
                   ? `<span class="badge" style="background:var(--amber-bg);color:var(--amber);" title="لم يُرسل نهائياً بعد — لا يراه المعتمدون">قيد المراجعة</span>`
@@ -15612,7 +15622,7 @@ function renderDashboard(app){
   const selBtn = (ico, inner) => `<label class="fb fb-sel"><span class="fb-ic" style="color:var(--teal);">${qi(ico)}</span>${inner}</label>`;
   // شبكة واحدة بأزرار ثابتة العرض تصعد للأعلى كلما اتسع العرض: الكل · طلباتي · بانتظار قرارك · الحالات · ثم الفترة في آخرها
   // كل زر يعمل وحده بالتبادل (وإطفاؤه يعيد «الكل»)، والفترة وحدها تجتمع معها
-  const statusBtns = ['review','decision','finance'].concat(periodFiltered.some(r=>reqCat(r)==='deferred') ? ['deferred'] : [], ['done','rejected','cancelled','handed']).map(k=>fbtn(k, REQ_CAT[k].label,
+  const statusBtns = ['review','decision','finance'].concat(periodFiltered.some(r=>reqCat(r)==='deferred') ? ['deferred'] : [], ['done'], periodFiltered.some(r=>reqCat(r)==='approved') ? ['approved'] : [], ['rejected','cancelled','handed']).map(k=>fbtn(k, REQ_CAT[k].label,
         k==='handed' ? periodFiltered.filter(r=>handedFromNames(r).length>0).length : periodFiltered.filter(r=>reqCat(r)===k).length,
         statusFilter===k || (k==='done' && statusFilter==='completed'), [["dashToggleCat",[k]]])).join('');
   const periodBar = `
@@ -15812,10 +15822,11 @@ function nrXlsApply(){
 }
 // ---------- نوع الطلب: عادي / راتب / مكافأة (والعهدة نموذجها مستقل) ----------
 const NR_TYPES = {
-  normal:{i:'🧾', t:'طلب عادي', d:'لشركة أو مورد أو استرجاع اشتراك، مع الفاتورة وبيانات البنك.'},
+  normal:{i:'🧾', t:'طلب صرف', d:'لشركة أو مورد أو استرجاع اشتراك، مع الفاتورة وبيانات البنك.'},
   reward:{i:'🎁', t:'طلب مكافأة', d:'مكافآت ومستحقات العمل الحر من عقودها، والمبلغ تكتبه.'},
   custody:{i:'💼', t:'طلب عهدة', d:'مبلغ تحت التسوية بيد موظف، يُغلق لاحقاً بالمستندات.'},
-  payroll:{i:'👥', t:'طلب راتب', d:'رواتب العاملين الشهرية من عقود العمل، مع الخصم والإضافي.'}
+  payroll:{i:'👥', t:'طلب راتب', d:'رواتب العاملين الشهرية من عقود العمل، مع الخصم والإضافي.'},
+  general:{i:'📝', t:'طلب عام', d:'طلب موافقة بلا صرف: خط هاتف، جهاز، صيانة، إذن بنشاط. يُحوَّل لطلب صرف بعد الموافقة إن احتاج.'}
 };
 function nrIsWc(t){ return t==='payroll' || t==='reward'; }
 // وظيفة قسم المستخدم العام (الموارد البشرية / السكرتارية / المالية)
@@ -15826,7 +15837,7 @@ function nrCanType(t){
   if(t==='payroll'){ const cr = state.user && (state.customRoles||[]).find(r=>r.id===state.user.role); return !!(cr && cr.canPayroll) || ['hr','secretary'].includes(orgDeptFunc()) || pageLevel('payroll')!=='none'; }
   return true;
 }
-const NR_TYPE_ORDER = ['normal','reward','custody','payroll'];
+const NR_TYPE_ORDER = ['normal','reward','custody','payroll','general'];
 function nrTypeOfReq(req){ const t = req && req.requestType; if(t==='payroll' || t==='reward') return t; return (req && req.beneficiaries||[]).some(b=>Number(b.deduction)>0 || Number(b.extra)>0) ? 'payroll' : 'normal'; }
 // قائمة منسدلة صغيرة بجوار عنوان الصفحة (بدل شريط النوع)
 function nrTypeSelHtml(d){
@@ -15840,6 +15851,7 @@ function nrSwitchType(t){
   const d = state.draft; if(!d || t===d.requestType) return;
   if(!NR_TYPES[t] || !nrCanType(t)){ render(); return; }
   if(t==='custody'){ saveDraftToStorage(); openNewCustody(); return; }
+  if(t==='general'){ saveDraftToStorage(); openNewGeneral(); return; }
   const hasAdj = d.beneficiaries.some(b=>Number(b.deduction)>0 || Number(b.extra)>0);
   if(t==='normal' && hasAdj && !confirm('الطلب العادي بلا خصم ولا إضافي؛ سيُحذف ما كُتب منهما. متابعة؟')){ render(); return; }
   d.requestType = t;
@@ -16794,6 +16806,152 @@ async function submitCustody(){
   }
   if(ok) state.custodyDraft = null;
   return ok;
+}
+
+// ===================== (1.85.0) الطلب العام: طلب موافقة بلا صرف =====================
+// يمشي في مسار الاعتماد نفسه ورقمه من تسلسل الجهة نفسه، لكنه لا يدخل المالية ولا يُخصم من رصيد أو بند.
+// ينتهي «معتمد» أو «مرفوض»؛ وبعد اعتماده يُحوَّل إلى طلب صرف مربوط به إن احتاج مالاً.
+function openNewGeneral(req){
+  if(!req && newReqBlocked()) return;
+  const units = nrUnitOptions();
+  state.generalDraft = req ? {reqId:req.id, subject:req.reason||'', details:req.detailedReason||'', estCost: req.estCost==null ? '' : String(req.estCost), notes:req.requestNotes||'', centerUnitId:req.centerId||''}
+    : {reqId:null, subject:'', details:'', estCost:'', notes:'', centerUnitId: units.length ? (units[0].u.id) : ''};
+  state.view = 'newGeneral'; render(); window.scrollTo(0,0);
+}
+function syncGeneralDraft(){
+  const g = state.generalDraft; if(!g) return;
+  const v = id => { const e = document.getElementById(id); return e ? e.value : null; };
+  [['genSubject','subject'],['genDetails','details'],['genCost','estCost'],['genNotes','notes'],['genUnit','centerUnitId']].forEach(([id,k])=>{ const x = v(id); if(x!==null) g[k] = x; });
+}
+function renderNewGeneral(app){
+  const g = state.generalDraft;
+  if(!g){ state.view = 'newRequest'; state.draft = null; render(); return; }
+  const editing = !!g.reqId, units = editing ? [] : nrUnitOptions();
+  const cost = cxN(g.estCost);
+  app.innerHTML = `
+    <h1>${editing ? 'تعديل الطلب العام' : 'طلب عام جديد'}</h1>
+    <div class="card cus-form">
+      <div class="note-box" style="margin:0 0 10px;">📝 <b>طلب عام</b>: طلب موافقة بلا صرف (خط هاتف، جهاز، صيانة، إذن بنشاط…). يمشي في مسار الاعتماد نفسه، ورقمه من تسلسل طلبات جهتك، ولا يُخصم من أي رصيد. بعد اعتماده يمكن تحويله إلى طلب صرف إن احتاج مالاً.</div>
+      <div class="cf-sec"><span class="cf-n">1</span>الطلب</div>
+      <div class="cf-grid">
+        <div class="cf-full">
+          <label for="genSubject">الموضوع <span class="req-star">*</span></label>
+          <input id="genSubject" type="text" maxlength="200" value="${escH(g.subject||'')}" placeholder="مثال: توفير خط هاتف نقال لصالح المركز">
+        </div>
+        <div class="cf-full">
+          <label for="genDetails">التفاصيل</label>
+          <textarea id="genDetails" class="grow-1" rows="3" placeholder="ما المطلوب، ولماذا، ومن أين، وأي شرط">${escH(g.details||'')}</textarea>
+        </div>
+        ${units.length ? `<div class="cf-s4">
+          <label for="genUnit">الجهة</label>
+          <select id="genUnit">${units.map(o=>`<option value="${escH(o.u.id)}"${o.u.id===g.centerUnitId?' selected':''}>${'— '.repeat(o.depth)}${escH(o.u.name)}</option>`).join('')}</select>
+        </div>` : ''}
+      </div>
+      <div class="cf-sec"><span class="cf-n">2</span>التكلفة <span class="cf-opt">(اختيارية)</span></div>
+      <div class="cf-grid">
+        <div class="cf-s2">
+          <label for="genCost">التكلفة التقديرية (د.ك)</label>
+          <input id="genCost" type="number" min="0" step="0.001" dir="ltr" inputmode="decimal" value="${escH(g.estCost||'')}" placeholder="0.000" style="direction:ltr;text-align:center;" data-on-input="genCostHint">
+        </div>
+        <div class="cf-full cf-hint" id="genCostHint">${cost>0 ? 'بالحروف: <span class="cf-words">' + escH(amountToArabicWords(cost)) + '</span> — ' : ''}للعلم فقط: لا تُخصم من أي رصيد. إن احتاج الطلب صرفاً يُحوَّل بعد اعتماده إلى طلب صرف بالمبلغ الفعلي.</div>
+        <div class="cf-full">
+          <label for="genNotes">ملاحظات داخلية <span class="cf-opt">(لا تُطبع)</span></label>
+          <textarea id="genNotes" class="grow-1" rows="1">${escH(g.notes||'')}</textarea>
+        </div>
+      </div>
+      <div class="actions-row" data-bar-actions>
+        <button class="btn btn-primary btn-lg" data-on-click="submitGeneral" title="${editing ? 'يحفظ تعديلات الطلب العام' : 'يرسل الطلب العام لمسار الاعتماد'}">${editing ? 'حفظ التعديلات' : 'إرسال للاعتماد'}</button>
+        <button class="btn btn-ghost btn-lg" data-on-click="cancelGeneral" title="يرجع دون حفظ">إلغاء</button>
+      </div>
+    </div>`;
+}
+function genCostHint(){
+  const v = cxN((document.getElementById('genCost')||{}).value), e = document.getElementById('genCostHint'); if(!e) return;
+  e.innerHTML = (v>0 ? 'بالحروف: <span class="cf-words">' + escH(amountToArabicWords(v)) + '</span> — ' : '') + 'للعلم فقط: لا تُخصم من أي رصيد. إن احتاج الطلب صرفاً يُحوَّل بعد اعتماده إلى طلب صرف بالمبلغ الفعلي.';
+}
+function cancelGeneral(){
+  const id = state.generalDraft && state.generalDraft.reqId;
+  state.generalDraft = null;
+  if(id){ state.activeReqId = id; state.view = 'detail'; render(); } else { state.view = 'newRequest'; state.draft = null; render(); }
+}
+async function submitGeneral(){
+  syncGeneralDraft();
+  const g = state.generalDraft; if(!g) return false;
+  const subject = String(g.subject||'').trim();
+  if(!subject){ fieldErr('#genSubject', 'اكتب موضوع الطلب'); return false; }
+  const rawCost = String(g.estCost||'').trim();
+  const estCost = rawCost==='' ? null : Math.round(cxN(rawCost)*1000)/1000;
+  if(estCost!=null && estCost<0){ fieldErr('#genCost', 'التكلفة لا تكون سالبة'); return false; }
+  const details = String(g.details||'').trim();
+  if(g.reqId){
+    const r = await db.from('requests').update({reason:subject, detailed_reason:details||null, est_cost:estCost, request_notes:String(g.notes||'').trim()||null}).eq('id', g.reqId);
+    if(!(await dbCheck(r, 'حفظ الطلب العام'))) return false;
+    const req = state.requests.find(x=>x.id===g.reqId);
+    if(req){ req.reason = subject; req.detailedReason = details; req.estCost = estCost; req.requestNotes = String(g.notes||'').trim(); }
+    showToast('حُفظ الطلب العام', 'success');
+    state.generalDraft = null; state.activeReqId = g.reqId; state.view = 'detail'; render();
+    return true;
+  }
+  let requestNotes = String(g.notes||'').trim();
+  if(!reviewSkipped()){
+    const ans = await reviewBeforeSend({total:0, count:0, item:'طلب عام — بلا صرف', notes:requestNotes, diffs:0});
+    if(!ans) return false;
+    requestNotes = ans.notes;
+  }
+  const keep = state.draft;
+  state.draft = {requestType:'general', amountRoute:'normal', centerUnitId: g.centerUnitId||''};
+  let ok = false;
+  try{
+    ok = await createNewRequest({reasonInput:subject, detailedReasonInput:details, budgetItemId:null, beneficiaries:[], beneRows:[], total:0,
+      requestNotes, identityDiffs:[], isRecurring:false, requestType:'general', estCost, afterView:'detail'});
+  } finally { state.draft = keep; }
+  if(ok){ state.generalDraft = null; render(); }
+  return ok;
+}
+// طلبات الصرف المحوَّلة من طلب عام
+function generalPayReqs(req){ return state.requests.filter(r=>r.sourceRequestId===req.id && !r.isCancelled); }
+function canConvertGeneral(req){
+  if(!req || req.requestType!=='general' || req.status!=='approved' || req.isCancelled) return false;
+  return req.createdById===state.user.id || ['admin','accountant','cfo'].includes(state.user.role);
+}
+function generalViewHtml(req){
+  const pays = generalPayReqs(req);
+  const unit = req.centerId ? (cxUnit(req.centerId)||{}).name : '';
+  const kv = (l, v) => `<div class="pj-kv"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="card cx-panel">
+    <div class="cx-panel-h"><h2>📝 طلب عام <span style="font-weight:600;color:var(--muted);font-size:var(--fs-sm);">— موافقة بلا صرف</span></h2></div>
+    <div class="pj-kvs pj-kvs-2">
+      ${kv('رقم الطلب', `<bdi>${escH(req.number||'قيد المراجعة')}</bdi>`)}${kv('التاريخ', req.dateGreg ? dmyStr(req.dateGreg) : '—')}
+      ${kv('مقدّم الطلب', escH(req.createdBy||''))}${kv('الجهة', escH(unit || 'إدارة الشركة'))}
+      ${kv('الحالة', escH(req.isCancelled ? 'ملغى' : (STEP_LABELS[req.status] || ({pending_decision:'قيد الاعتماد', rejected:'مرفوض'})[req.status] || req.status)))}
+      ${kv('التكلفة التقديرية', req.estCost!=null && req.estCost>0 ? fmtKWDHtml(req.estCost) + ' د.ك <small style="color:var(--muted);">(للعلم — لا تُخصم)</small>' : '—')}
+    </div>
+    <div style="margin-top:10px;"><div style="font-weight:700;">الموضوع</div><div style="font-size:var(--fs-lg);font-weight:700;">${escH(req.reason||'')}</div></div>
+    ${req.detailedReason ? `<div style="margin-top:8px;white-space:pre-wrap;">${escH(req.detailedReason)}</div>` : ''}
+    ${pays.length ? `<div class="note-box" style="margin-top:10px;">💳 <b>حُوِّل إلى طلب صرف:</b> ${pays.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([p.id])}" title="يفتح طلب الصرف المحوَّل">${escH(p.number||'قيد المراجعة')} — ${fmtKWDHtml(p.totalAmount)} د.ك</button>`).join(' ')}</div>` : ''}
+    ${canConvertGeneral(req) ? `<div class="actions-row no-print" data-bar-actions>
+      <button class="btn btn-primary btn-md2" data-on-click="convertGeneralToPay" data-on-click-args="${qa([req.id])}" title="ينشئ طلب صرف جديداً مربوطاً بهذا الطلب، معبّأً بموضوعه وتكلفته، ويمشي في المسار المالي العادي"><span class="bl1">تحويل إلى</span><span class="bl2">طلب صرف</span></button>
+    </div>` : ''}
+  </div>`;
+}
+function convertGeneralToPay(id){
+  const req = state.requests.find(r=>r.id===id);
+  if(!canConvertGeneral(req)){ showToast('التحويل لطلب صرف بعد اعتماد الطلب العام، لصاحبه أو المالية', 'error'); return; }
+  if(generalPayReqs(req).length && !confirm('حُوِّل هذا الطلب العام إلى طلب صرف من قبل. إنشاء طلب صرف آخر مربوط به؟')) return;
+  if(newReqBlocked()) return;
+  state.editingReqId = null;
+  nrSupLoad();
+  state.draft = {
+    requestType:'normal', reason: req.reason, detailedReason: (req.detailedReason ? req.detailedReason + '\n' : '') + 'محوَّل من الطلب العام ' + (req.number||''),
+    salutationText:'', referenceText:'', number:null, isRecurring:false,
+    beneficiaries:[{contractId:null, supplierId:null, name:'', nameEn:'', iban:'', civilId:'', statement:req.reason, notes:'',
+      amount: req.estCost ? req.estCost : '', deduction:'', deductionNote:'', extra:0, extraNote:'', budgetItemId:null,
+      idFileName:'', idFileData:'', bankFileName:'', bankFileData:'', isNew:true}],
+    budgetItemId:'', multiItem:false, sourceRequestId: req.id, centerUnitId: req.centerId || ''
+  };
+  state.view = 'newRequest';
+  showToast('عُبّئ طلب صرف من الطلب العام ' + (req.number||'') + ' — أكمل المستفيد والمبلغ والبند ثم أرسل', 'success');
+  render();
 }
 
 async function confirmCustodyReceipt(id){
@@ -18238,8 +18396,9 @@ function renderDetail(app){
       </div>
 
       ${myTurnHtml}
+      ${req.sourceRequestId ? (()=>{ const g = state.requests.find(x=>x.id===req.sourceRequestId); return `<div class="note-box no-print">📝 محوَّل من الطلب العام ${g ? `<button type="button" class="btn btn-ghost btn-sm" data-on-click="openRequest" data-on-click-args="${qa([g.id])}" title="يفتح الطلب العام الأصلي">${escH(g.number||'')} — ${escH(g.reason||'')}</button>` : ''}</div>`; })() : ''}
       ${isCus ? custodyStripHtml(req, kc) : ''}
-      ${renderAppRequestView(req)}
+      ${req.requestType==='general' ? generalViewHtml(req) : renderAppRequestView(req)}
 
       ${req.requestNotes ? `<div class="note-box no-print" style="white-space:pre-wrap;margin-top:10px;"><b>ملاحظات الطلب (داخلية):</b>\n${escH(req.requestNotes)}</div>` : ''}
       ${actionsHtml}
@@ -18693,7 +18852,7 @@ function supHistHtml(){
     ${pays.length ? `<table class="exec-table cx-tbl"><thead><tr><th>الطلب</th><th>التاريخ</th><th>البيان</th><th class="num">المبلغ</th><th>الحالة</th></tr></thead><tbody>${pays.map(p=>`<tr class="cx-click" data-on-click="openSearchResult" data-on-click-args="${qa([p.r.id])}">
       <td data-label="الطلب"><b>${escH(p.r.number||'—')}</b><div class="cx-meta">${escH(p.r.reason||'')}</div></td><td data-label="التاريخ" class="cx-nowrap">${cxDate(String(p.r.createdAt||'').slice(0,10))}</td>
       <td data-label="البيان">${escH(p.b.statement||'')}</td><td data-label="المبلغ" class="num">${fmtKWDHtml(p.net)}</td><td data-label="الحالة">${statusBadge(p.r.status, p.r.isCancelled)}</td></tr>`).join('')}</tbody></table>`
-    : '<div class="ct-empty">لا طلبات مرتبطة بهذا المورد بعد. عند إنشاء طلب عادي اختره من «🏪 + اختيار من الموردين» فيُربط به.</div>'}</div>`;
+    : '<div class="ct-empty">لا طلبات مرتبطة بهذا المورد بعد. عند إنشاء طلب صرف اختره من «🏪 + اختيار من الموردين» فيُربط به.</div>'}</div>`;
 }
 function renderSuppliers(app){
   if(!canSeeSuppliers()){ state.view='dashboard'; render(); return; }
@@ -18714,7 +18873,7 @@ function renderSuppliers(app){
   const noIban = list.filter(c=>!c.iban && c.status!=='inactive').length;
   app.innerHTML = `
     <h1>الموردون</h1>
-    <p class="sub">الشركات والجهات التي تشتري منها الشركة. يُختار المورد في «طلب صرف جديد ← طلب عادي» فيُملأ اسمه وآيبانه، وتظهر مدفوعاته هنا.</p>
+    <p class="sub">الشركات والجهات التي تشتري منها الشركة. يُختار المورد في «طلب جديد ← طلب صرف» فيُملأ اسمه وآيبانه، وتظهر مدفوعاته هنا.</p>
     ${state.cx.cEditId ? cxClientFormHtml() : ''}
     ${state.cx.supHist ? supHistHtml() : ''}
     <div class="card cx-panel"><div class="cx-panel-h"><div><h2>الموردون</h2><div class="file-hint">${list.length} مورد${noIban ? ' · <b style="color:var(--amber)">' + noIban + ' بلا آيبان</b>' : ''}</div></div>
