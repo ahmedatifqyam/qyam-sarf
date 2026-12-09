@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.86.0', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.87.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -625,7 +625,7 @@ function mapRequestRow(r){
     beneficiaries:(r.request_beneficiaries||[]).slice().sort((a,b)=>(Number(a.id)||0)-(Number(b.id)||0)).map(b=>({
       name:b.name, nameEn:b.name_en||'', iban:b.iban||'', civilId:b.national_id||'', statement:b.statement||'', notes:b.notes||'',
       amount:Number(b.amount), deduction:Number(b.deduction||0), deductionNote:b.deduction_note||'',
-      extra:Number(b.extra||0), extraNote:b.extra_note||'', contractId:b.contract_id||null, supplierId:b.supplier_id||null, budgetItemId:b.budget_item_id||null
+      extra:Number(b.extra||0), extraNote:b.extra_note||'', contractId:b.contract_id||null, supplierId:b.supplier_id||null, budgetItemId:b.budget_item_id||null, rowId:b.id
     })),
     history:(r.request_history||[]).slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(h=>({
       step:h.step, actor:h.actor, userId:h.user_id, action:h.action, note:h.note||'', time:h.time, signatureOverride:h.signature_override||'', createdAt:h.created_at, impersonatedBy:h.impersonated_by||null
@@ -6243,10 +6243,53 @@ async function savePaperSettings(uid){
 }
 // المحاسب يؤكد إتمام الصرف فعلياً — الخطوة الأخيرة بالطلب، تأكيد بسيط بلا توقيع
 // إسناد طلب «بند غير محدد» إلى بند حقيقي — يُسجَّل في سجل الطلب
+function assignPerLineToggle(reqId){
+  state.assignPerLine = state.assignPerLine || {};
+  const req = state.requests.find(r=>r.id===reqId);
+  const cur = state.assignPerLine[reqId]!=null ? state.assignPerLine[reqId] : reqIsMulti(req);
+  state.assignPerLine[reqId] = !cur; render();
+}
+// (1.87.0) حفظ بند لكل سطر: المالية تغيّر بند السطر وحده (القاعدة تسمح بذلك وحده بعد الاعتماد)
+async function assignLineItems(req, sel){
+  const name = id => { const b = (state.budgetItems||[]).find(x=>x.id===id); return b ? b.name : 'بند الطلب'; };
+  const lines = [...document.querySelectorAll('.assign-line-sel')].map(s=>({rowId:s.dataset.row, itemId:s.value||null}));
+  const benes = req.beneficiaries||[];
+  let main = sel.value || '';
+  if(!main && lines.length && lines.every(l=>l.itemId)){
+    // كل الأسطر لها بند: بند الطلب الرئيسي = بند السطر الأكبر مبلغاً
+    const tot = new Map(); lines.forEach((l,i)=>tot.set(l.itemId, (tot.get(l.itemId)||0) + beneNet(benes[i]||{})));
+    main = [...tot.entries()].sort((x,y)=>y[1]-x[1])[0][0];
+  }
+  if(!main && !lines.some(l=>l.itemId)){ fieldErr(sel, 'اختر بنداً لسطر واحد على الأقل، أو بند الطلب'); return; }
+  const notes = [];
+  for(let i=0;i<lines.length;i++){
+    const l = lines[i], b = benes[i]; if(!b || !l.rowId) continue;
+    if((b.budgetItemId||null) === l.itemId) continue;
+    const r = await db.from('request_beneficiaries').update({budget_item_id: l.itemId}).eq('id', l.rowId);
+    if(!(await dbCheck(r, 'بند السطر ' + (i+1)))) return;
+    b.budgetItemId = l.itemId;
+    notes.push('السطر ' + (i+1) + ': ' + (l.itemId ? name(l.itemId) : 'بند الطلب'));
+  }
+  if(main && main !== req.budgetItemId){
+    const r = await db.from('requests').update({budget_item_id: main}).eq('id', req.id);
+    if(!(await dbCheck(r, 'إسناد بند الطلب'))) return;
+    req.budgetItemId = main;
+    notes.push('بند الطلب: ' + name(main));
+  }
+  if(!notes.length){ showToast('لا تغيير في البنود', 'info'); return; }
+  await pushHistory(req, {step:req.status, actor: state.user.name, userId: state.user.id,
+    action:'إسناد بند الميزانية', note: notes.join(' — '), time: fmtDate()});
+  if(state.assignPerLine) delete state.assignPerLine[req.id];
+  const left = isUnspecifiedBudget(req.budgetItemId);
+  showToast(left ? 'حُفظت بنود الأسطر — بقيت أسطر بلا بند، والصرف متوقف حتى تُسنَد' : 'حُفظت البنود — صار الطلب مكتملاً', left ? 'info' : 'success');
+  render();
+}
+
 async function assignBudgetItem(reqId){
   const req = state.requests.find(r=>r.id===reqId);
   const sel = document.getElementById('assignBudgetSel');
   if(!req || !sel) return;
+  if(document.querySelector('.assign-line-sel')) return assignLineItems(req, sel);
   const itemId = sel.value;
   if(!itemId){ fieldErr(sel, 'اختر البند أولاً'); return; }
   const bi = (state.budgetItems||[]).find(b=>b.id===itemId);
@@ -16285,20 +16328,30 @@ function renderAppRequestView(req){
       }
       if(isUnspecifiedBudget(req.budgetItemId) && !req.isCancelled && req.status!=='rejected'){
         const canAssign = ['accountant','cfo','admin'].includes(state.user.role);
-        const opts = (state.budgetItems||[])
-          .filter(b=>b.company_id===req.companyId && b.is_active!==false)
-          .map(b=>`<option value="${b.id}">${BUDGET_TYPE_ICONS[b.type]||''} ${escH(b.name)} (الرصيد: ${fmtKWDPlain(computeBudgetItemBalance(b.id)||0)})</option>`).join('');
+        const items = (state.budgetItems||[]).filter(b=>b.company_id===req.companyId && b.is_active!==false);
+        const optsSel = sel => items.map(b=>`<option value="${b.id}"${b.id===sel?' selected':''}>${BUDGET_TYPE_ICONS[b.type]||''} ${escH(b.name)} (الرصيد: ${fmtKWDPlain(computeBudgetItemBalance(b.id)||0)})</option>`).join('');
+        const opts = optsSel('');
+        // (1.87.0) بند لكل سطر: يُفتح تلقائياً إن كان لأي سطر بند
+        const perLine = (state.assignPerLine && state.assignPerLine[req.id]!=null) ? state.assignPerLine[req.id] : reqIsMulti(req);
+        const benes = req.beneficiaries||[];
         return `<div class="unspec-box" style="padding:12px 14px;background:var(--violet-bg);border:1.5px solid var(--violet);border-radius:8px;margin-bottom:12px;">
           <div style="font-weight:700;font-size:13px;color:var(--violet);">⚠️ بند غير محدد — الطلب غير مكتمل</div>
           <div style="font-size:12px;color:var(--violet);line-height:1.75;margin-top:4px;">
             يمضي الطلب في سلسلة الاعتماد، لكن <b>الصرف لن يتم</b> حتى يُسنَد إلى بند ميزانية.
             افتح بنداً مناسباً من لوحة التحكم إن لم يوجد، ثم اختره هنا.
           </div>
-          ${canAssign ? `<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+          ${canAssign ? `${benes.length > 1 ? `<label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-weight:700;color:var(--violet);"><input type="checkbox" style="width:auto;" ${perLine?'checked':''} data-on-change="assignPerLineToggle" data-on-change-args="${qa([(''+req.id)])}"> بند لكل سطر (الطلب على أكثر من بند)</label>` : ''}
+          ${perLine ? `<table class="assign-lines" style="width:100%;margin-top:8px;border-collapse:collapse;font-size:12px;">
+            <tr style="font-weight:700;"><td style="width:28px;">#</td><td>البيان</td><td style="width:110px;">المبلغ</td><td style="width:40%;">البند</td></tr>
+            ${benes.map((b,i)=>`<tr style="border-top:1px solid var(--violet-line,#ddd);"><td>${i+1}</td><td>${escH(b.name)}<div style="color:var(--muted);">${escH(String(b.statement||'').slice(0,70))}</div></td><td class="num">${fmtKWDHtml(beneNet(b))}</td>
+              <td><select class="assign-line-sel" data-row="${escH(String(b.rowId||''))}" style="width:100%;"><option value="">— بند الطلب —</option>${optsSel(b.budgetItemId||'')}</select></td></tr>`).join('')}
+          </table>` : ''}
+          <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+            ${perLine ? '<span style="font-weight:700;color:var(--violet);">بند الطلب (للأسطر بلا بند):</span>' : ''}
             <select id="assignBudgetSel" style="width:auto;min-width:240px;flex:1 1 240px;">
               <option value="">— اختر البند —</option>${opts}
             </select>
-            <button class="btn btn-primary btn-sm" data-on-click="assignBudgetItem" data-on-click-args="${qa([(''+(req.id))])}">إسناد البند</button>
+            <button class="btn btn-primary btn-sm" data-on-click="assignBudgetItem" data-on-click-args="${qa([(''+(req.id))])}">${perLine ? 'حفظ البنود' : 'إسناد البند'}</button>
           </div>` : `<div style="font-size:12px;color:var(--muted);margin-top:8px;">الإسناد من صلاحية المحاسب أو المدير المالي أو مدير النظام.</div>`}
         </div>`;
       }
