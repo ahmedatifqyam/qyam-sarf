@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.85.3', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.85.4', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -2817,7 +2817,7 @@ function inAdminArea(){ return !!state.user && state.user.role==='admin' && ADMI
 const PAGE_LEVELS = [['none','لا يرى'],['read','قراءة فقط'],['edit','تعديل'],['full','تحكم كامل']];
 const PAGE_LEVEL_RANK = {none:0, read:1, edit:2, full:3};
 const PAGE_CATALOG = [
-  {key:'newreq',    label:'طلب صرف جديد',     hint:'من يستطيع إنشاء طلب صرف'},
+  {key:'newreq',    label:'طلب جديد',     hint:'من يستطيع إنشاء طلب صرف أو طلب عام'},
   {key:'reward',    label:'طلب مكافأة',        hint:'بطاقة «طلب مكافأة» في طلب صرف جديد. افتراضياً: الجميع'},
   {key:'payroll',   label:'طلب راتب',          hint:'بطاقة «طلب راتب». افتراضياً: المالية ومدير النظام، ومعهم أعضاء قسمي الموارد البشرية والسكرتارية من المستخدمين العامّين دائماً'},
   {key:'custody',   label:'العهد',              hint:'«عهدة جديدة» و«عهدي»: طلب عهدة مالية لموظف، وتأكيد استلامها. لا يرى: لا تظهر · قراءة: يرى عهده ولا يطلب جديدة · تعديل أو تحكم كامل: يطلب عهدة. افتراضياً: الجميع'},
@@ -3328,7 +3328,7 @@ function navSections(){
   const nOld = (typeof oldCoReqList==='function') ? oldCoReqList().length : 0;
     // «بانتظار قراري» لم يعد تبويباً: هو زر «بانتظار قرارك» في فلتر صفحة الطلبات، ورقمه على القسم وعلى زر «الطلبات» في الهاتف
   const req = [{label:'كل الطلبات', views:['dashboard','detail','duplicateList','printPreview'], js:[["navGoRequests",[]]]}];
-  req.push({label:'طلب صرف جديد', views:['newRequest','newRequestChoice'], js:[["#5",[]]]});
+  req.push({label:'طلب جديد', views:['newRequest','newRequestChoice'], js:[["#5",[]]]});
   if(nOld) req.push({label:'طلباتي في شركات أخرى', count:nOld, views:['oldRequests'], js:[["openOldRequests",[]]]});
   // الإسناد صار تبويباً في «طلبات الصرف» (كان قسماً مستقلاً في الشريط الجانبي)
   const hoN = canSeeHandovers() && typeof hoMyPendingToMeCount==='function' ? hoMyPendingToMeCount() : 0;
@@ -9023,7 +9023,7 @@ function siteMapPages(){
   const P = [];
   P.push({g:'الطلبات', ico:'📋', label:'طلباتي / الرئيسية', desc:'كل طلباتك وما ينتظر قرارك مع حالة كل طلب.', js:[["#12",[]]], guide:'track',
     btns:[['+ طلب جديد','يبدأ طلباً جديداً: صرف أو مكافأة أو عهدة أو راتب أو طلب عام'],['فلاتر الحالة والبحث','تضييق القائمة بحالة الطلب أو كلمة'],['فتح الطلب','يعرض مساره وسجله وأزرار قراره']]});
-  P.push({g:'الطلبات', ico:'➕', label:'طلب صرف جديد', desc:'نموذج إنشاء طلب: العنوان والبند والمستفيدون والمرفقات.', js:[["openNewRequestChoice",[]]], guide:'new',
+  P.push({g:'الطلبات', ico:'➕', label:'طلب جديد', desc:'نموذج إنشاء طلب: العنوان والبند والمستفيدون والمرفقات.', js:[["openNewRequestChoice",[]]], guide:'new',
     btns:[['إرسال','يرسل الطلب بعد نافذة المراجعة'],['إلغاء','يتجاهل المسودة'],['+ خصم / + إضافي','يفتح صندوقاً عائماً للمبلغ وحسابه وسببه'],['تعديل (للمستفيد المسجّل)','يُظهر بياناته المحفوظة لتغييرها']]});
   if(canSeeRevenues()){
     P.push({g:'المالية', ico:'💰', label:'الإيرادات', desc:'ما دخل الصندوق على كل بند.', js:[["openRevenues",[0]]], guide:'rev',
