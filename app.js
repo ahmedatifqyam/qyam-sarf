@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://ricnftouvkidfqllnybl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4pGMLmvs9XN7DK16fp1ymQ_UzRyojRe';
 // رقم الإصدار (رئيسي.ميزة.إصلاح): يزيد الأوسط مع كل ميزة جديدة والأخير مع كل إصلاح، والأول مع تغيير كبير. يُحدَّث مع كل نشر.
-const APP_VERSION = '1.94.1', APP_VERSION_DATE = '2026-12-09';
+const APP_VERSION = '1.95.0', APP_VERSION_DATE = '2026-12-09';
 // ساعات العمل: تُحسب من سجل التحديثات عند كل نشر (tools/workhours.py)، ويُضاف إليها تقدير مدير النظام لما قبل السجل وخارجه
 const APP_WORK = {hours:441, base:440, extra:1.4, at:'2026-12-02T01:00:17+03:00', since:'2026-09-05'};
 // مالك النظام: حساب مدير النظام صاحب الهاتف 98937472 — لا يُحذف، وساعات العمل تظهر له وحده (الحماية في القاعدة: qy_owner_guard)
@@ -578,6 +578,7 @@ function dbCompanyToState(c){
     footerTextColor:c.footer_text_color||'#111111', footerNumColor:c.footer_num_color||'#111111', footerLineColor:c.footer_line_color||'#888888', pageNumStyle:c.page_num_style||'full', footerOffset:(c.footer_offset_mm!=null ? Number(c.footer_offset_mm) : 4),
     primaryColor:c.primary_color||'#C0392B', verifyPrefix:c.verify_prefix||'', code:c.code, hqCode:c.hq_code||'HQ',
     salutationText: c.salutation_text || 'الإخوة / الإدارة المالية',
+    docStyle: (c.doc_style && typeof c.doc_style==='object') ? c.doc_style : {},
     referenceText: c.reference_text || 'يرجى التكرم بالموافقة على صرف',
     cfoDelegationMode: c.cfo_delegation_mode || 'normal',
     defaultDeadlineDays:(c.default_deadline_days===undefined||c.default_deadline_days===null ? null : Number(c.default_deadline_days)), defaultEscalateMode:c.default_escalate_mode||'manager', deadlineDayMode:c.deadline_day_mode||'work',
@@ -7696,7 +7697,7 @@ function renderLetterPages(req){
     </div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;">
       <p class="doc-greeting" style="margin:0;padding-right:0;">تحية طيبة وبعد،...</p>
-      <span class="doc-red" style="font-size:14px;font-weight:600;text-decoration:underline;">رقم الطلب: ${req.number ? `<bdi dir="${reqNoDir(req.companyId)==='en'?'ltr':'rtl'}">${escH(req.number)}</bdi>` : '— قيد المراجعة —'}</span>
+      <span class="doc-red doc-reqno-l" style="font-size:14px;font-weight:600;text-decoration:underline;">رقم الطلب: ${req.number ? `<bdi dir="${reqNoDir(req.companyId)==='en'?'ltr':'rtl'}">${escH(req.number)}</bdi>` : '— قيد المراجعة —'}</span>
     </div>
     ${isCus
       ? `<div class="doc-subject-bar" style="margin-top:4px;">الموضوع / طلب صرف عهدة — <span>${escH(cusHolder)}</span></div>`
@@ -7710,7 +7711,7 @@ function renderLetterPages(req){
       <span style="font-size:13px;font-weight:600;">${amountToArabicWords(req.totalAmount)}</span>
       <span>الإجمالي: ${fmtKWDHtml(req.totalAmount)} د.ك</span>
     </div>
-    <div style="margin-top:6px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
+    <div class="doc-item-line" style="margin-top:6px;font-size:13px;">${reqIsMulti(req) ? `بنود الصرف: <b>${escH(reqItemsNames(req).join('، '))}</b>` : `بند الصرف: <b>${requestBudgetName(req) ? escH(requestBudgetName(req)) : 'غير محدد'}</b>`}</div>
     ${(()=>{ const rs = reqRouteShare(req); return rs ? `<div class="doc-item-split"><span class="dis-h">تحويل إلى ${escH(prjCenterName(req.routeCenterId)||'المركز')}:</span><span class="dis-r">${routeShareLine(rs)}</span>${rs.isDefault ? '<span class="dis-r file-hint">(نسبة دعم المركز المعتادة)</span>' : ''}</div>` : ''; })()}
     ${reqIsMulti(req) ? `<div class="doc-item-split"><span class="dis-h">التوزيع على البنود:</span>${reqItemShares(req).map(sh=>`<span class="dis-r">${escH(((state.budgetItems||[]).find(x=>x.id===sh.itemId)||{}).name || 'غير محدد')}: <b>${fmtKWDHtml(sh.amount)}</b></span>`).join('<span class="dis-sep">·</span>')}</div>` : ''}
     <p class="doc-closing">وتفضلوا بقبول فائق التحية والتقدير ،،،،،</p>`;
@@ -7813,7 +7814,7 @@ function renderPrintPreview(app){
       ${footerHtml(footerSpec, i+1, attachmentChunks.length, 'مرفقات — ')}
     </div>`).join('');
 
-  app.innerHTML = `
+  app.innerHTML = `<style>${docStyleCss(reqCompany)}</style>
     <p class="sub no-print">هذه معاينة مطابقة تماماً للصفحات التي ستُطبع أو تُحفظ كملف PDF (${totalPages} صفحة). يمكن تحميل أي مرفق بالضغط عليه ثم زر "تحميل" بالنافذة اللي تفتح.</p>
     <div class="pv-zoom">
       <div class="doc-pages-wrap">
@@ -8039,6 +8040,7 @@ function render(){
   maybeMigrateNames();
   ensureOrgUnit();
   if(state.view==='admin' && state.adminSubTab==='printSetup' && document.getElementById('pfPreview')) updateFooterPreview();
+  if(state.view==='admin' && state.adminSubTab==='docStyle' && document.getElementById('dsPreview')) docStyleLive();
   if(state.view==='admin' && state.adminSubTab==='printSetup' && state.printSetupUnit && document.getElementById('cpPreview')) updateCenterPreview(state.printSetupUnit);
   if(state.view==='printPreview') fitPageFooters();
   renderBellPanel();
@@ -11065,6 +11067,7 @@ const ADMIN_NAV = [
   {gkey:'brand', tab:'الهوية والمستندات', cat:'الهوية والمستندات', items:[
     {key:'branding', label:'الهوية والشعارات', kind:'tab'},
     {key:'printSetup', label:'الترويسة والتذييل', kind:'tab'},
+    {key:'docStyle', label:'تنسيق الورقة (الألوان والخطوط)', tab:'تنسيق الورقة', kind:'tab'},
     {key:'sigFinal', label:'التوقيعات: الصفحة الأخيرة', tab:'توقيعات: الصفحة الأخيرة', head:'تصميم مواقع التوقيعات — الصفحة الأخيرة', kind:'sigFinal'},
     {key:'sigMini', label:'التوقيعات: الشريط المصغّر', tab:'توقيعات: الشريط المصغّر', head:'تصميم مواقع التوقيعات — الشريط المصغّر', kind:'sigMini'},
     {key:'barSettings', label:'الشريط السفلي العام', tab:'الشريط السفلي', kind:'view'},
@@ -11377,7 +11380,7 @@ function renderAdmin(app){
       </div>
     </div>
 `
-  }[state.adminSubTab] || (state.adminSubTab==='centerAccess' ? renderCenterAccessPanel() : state.adminSubTab==='branding' ? renderBrandingPanel() : state.adminSubTab==='printSetup' ? renderPrintSetupPanel() : state.adminSubTab==='budgetItems' ? renderBudgetItemsTab() : state.adminSubTab==='budgetRevenues' ? renderBudgetRevenuesTab() : state.adminSubTab==='budgetReport' ? renderBudgetReportTab() : '');
+  }[state.adminSubTab] || (state.adminSubTab==='centerAccess' ? renderCenterAccessPanel() : state.adminSubTab==='branding' ? renderBrandingPanel() : state.adminSubTab==='printSetup' ? renderPrintSetupPanel() : state.adminSubTab==='docStyle' ? renderDocStylePanel() : state.adminSubTab==='budgetItems' ? renderBudgetItemsTab() : state.adminSubTab==='budgetRevenues' ? renderBudgetRevenuesTab() : state.adminSubTab==='budgetReport' ? renderBudgetReportTab() : '');
 
   app.innerHTML = `
     ${adminHeaderHtml()}${subTabContent}
@@ -14185,6 +14188,138 @@ function renderPrintSetupPanel(){
       </select>
       ${unitHtml}
     </div>`;
+}
+
+// ===================== (1.95.0) تنسيق ورقة الطلب لكل شركة =====================
+// كل عنصر في الورقة: لون الخلفية (لما له خلفية)، لون الخط، الحجم، النوع، عريض. يُحفظ ما يخالف الافتراضي فقط.
+const DOC_FONTS = [
+  ['', 'الافتراضي (Times New Roman)'], ['Times New Roman', 'Times New Roman'], ['Arial', 'Arial'], ['Tahoma', 'Tahoma'],
+  ['Simplified Arabic', 'Simplified Arabic'], ['Traditional Arabic', 'Traditional Arabic'], ['IBM Plex Sans Arabic', 'IBM Plex Sans Arabic']
+];
+const DOC_STYLE_ELEMENTS = [
+  {k:'subject',  label:'شريط الموضوع',        sel:'.doc-subject-bar',                     bg:'#dbe5f0', color:'#000000', size:17, bold:true},
+  {k:'salute',   label:'التوجيه والتحية',      sel:'.doc-salutation, .doc-greeting',       color:'#000000', size:16, bold:true},
+  {k:'reqno',    label:'رقم الطلب والتاريخ',   sel:'.doc-date, .doc-reqno-l',              color:'#C0392B', size:13, bold:true},
+  {k:'body',     label:'نص الخطاب',            sel:'.doc-body-text',                       color:'#000000', size:14, bold:true},
+  {k:'th',       label:'رأس الجدول',           sel:'.amount-table th',                     bg:'#2E5F8A', color:'#ffffff', size:12, bold:true},
+  {k:'td',       label:'خلايا الجدول',          sel:'.amount-table td',                     color:'#000000', size:12, bold:false},
+  {k:'total',    label:'مربع الإجمالي',         sel:'.app-total-box',                       bg:'#2E5F8A', color:'#ffffff', size:20, bold:true},
+  {k:'item',     label:'بند الصرف',            sel:'.doc-item-line',                       color:'#000000', size:13, bold:false},
+  {k:'closing',  label:'الختام',               sel:'.doc-closing',                         color:'#000000', size:14, bold:true}
+];
+function docStyleOf(co){
+  const saved = (co && co.docStyle) || {};
+  const out = {};
+  DOC_STYLE_ELEMENTS.forEach(e=>{
+    const s = saved[e.k] || {};
+    out[e.k] = {
+      bg: e.bg ? safeColor(s.bg, e.bg) : null,
+      color: safeColor(s.color, e.color),
+      size: Math.min(30, Math.max(8, Number(s.size) || e.size)),
+      font: DOC_FONTS.some(f=>f[0]===s.font) ? (s.font||'') : '',
+      bold: s.bold==null ? e.bold : !!s.bold
+    };
+  });
+  return out;
+}
+function docStyleCssFrom(st){
+  return DOC_STYLE_ELEMENTS.map(e=>{
+    const s = st[e.k]; if(!s) return '';
+    const sel = e.sel.split(',').map(x=>'.doc-page '+x.trim()).join(', ');
+    const sub = e.k==='reqno' ? ', .doc-page .doc-date div' : (e.k==='total' ? ', .doc-page .app-total-box span' : '');
+    return `${sel}${sub}{${s.bg ? `background:${s.bg} !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;` : ''}color:${s.color} !important;font-size:${s.size}px !important;font-weight:${s.bold ? 700 : 400} !important;${s.font ? `font-family:'${s.font}', 'Times New Roman', serif !important;` : ''}}`;
+  }).join('\n') + `\n.doc-page .app-total-box span:first-child{font-size:0.65em !important;}`;
+}
+function docStyleCss(co){
+  const saved = (co && co.docStyle) || {};
+  if(!Object.keys(saved).length) return '';   // بلا تخصيص: يبقى التنسيق الافتراضي كما هو حرفياً
+  return docStyleCssFrom(docStyleOf(co));
+}
+function docStyleForm(){
+  const st = {};
+  DOC_STYLE_ELEMENTS.forEach(e=>{
+    const g = p => document.getElementById('ds_'+e.k+'_'+p);
+    st[e.k] = {
+      bg: e.bg ? safeColor(g('bg') && g('bg').value, e.bg) : null,
+      color: safeColor(g('color') && g('color').value, e.color),
+      size: Math.min(30, Math.max(8, Number(g('size') && g('size').value) || e.size)),
+      font: (g('font') && g('font').value) || '',
+      bold: !!(g('bold') && g('bold').checked)
+    };
+  });
+  return st;
+}
+function docStyleLive(){
+  const css = document.getElementById('dsLiveCss'); if(!css) return;
+  css.textContent = docStyleCssFrom(docStyleForm());
+}
+function docStyleSampleReq(coId){
+  const list = state.requests.filter(r=>r.companyId===coId && !r.isCancelled && r.requestType!=='general' && (r.beneficiaries||[]).length);
+  list.sort((a,b)=>tsOf(b.createdAtRaw)-tsOf(a.createdAtRaw));
+  return list.find(r=>(r.beneficiaries||[]).length>1) || list[0] || null;
+}
+function renderDocStylePanel(){
+  const co = state.companies.find(c=>c.id===state.currentCompanyId);
+  if(!co) return '<div class="card">اختر شركة أولاً</div>';
+  if(state.user.role!=='admin') return '<div class="card">تنسيق الورقة لمدير النظام فقط</div>';
+  const st = docStyleOf(co);
+  const sample = docStyleSampleReq(co.id);
+  let lh = co.logoData || LETTERHEAD_IMG;
+  const row = e => { const s = st[e.k]; return `<tr>
+      <td style="font-weight:700;">${escH(e.label)}</td>
+      <td>${e.bg ? `<input type="color" id="ds_${e.k}_bg" value="${s.bg}" data-on-input="docStyleLive" style="height:34px;width:54px;padding:2px;">` : '<span style="color:var(--muted);">—</span>'}</td>
+      <td><input type="color" id="ds_${e.k}_color" value="${s.color}" data-on-input="docStyleLive" style="height:34px;width:54px;padding:2px;"></td>
+      <td><input type="number" id="ds_${e.k}_size" min="8" max="30" step="1" value="${s.size}" data-on-input="docStyleLive" style="width:70px;text-align:center;"></td>
+      <td><select id="ds_${e.k}_font" data-on-change="docStyleLive">${DOC_FONTS.map(f=>`<option value="${escH(f[0])}"${f[0]===s.font?' selected':''}>${escH(f[1])}</option>`).join('')}</select></td>
+      <td style="text-align:center;"><input type="checkbox" id="ds_${e.k}_bold" ${s.bold?'checked':''} data-on-change="docStyleLive" style="width:auto;"></td>
+    </tr>`; };
+  return `
+    <div class="card">
+      <h2 style="margin:0 0 4px;">تنسيق ورقة الطلب — ${escH(co.nameAr||'')}</h2>
+      <p class="sub" style="margin:0 0 10px;">غيّر لون أي عنصر في الورقة المطبوعة وحجم خطه ونوعه، وترى أثره فوراً في المعاينة تحت الجدول. يطبَّق على كل أوراق طلبات هذه الشركة (الصرف والمكافآت والرواتب والعهدة والطلب العام) بعد الحفظ.</p>
+      <div class="table-scroll-wrap"><table class="app-table ds-table" style="min-width:640px;">
+        <thead><tr><th>العنصر</th><th>لون الخلفية</th><th>لون الخط</th><th>الحجم</th><th>نوع الخط</th><th>عريض</th></tr></thead>
+        <tbody>${DOC_STYLE_ELEMENTS.map(row).join('')}</tbody>
+      </table></div>
+      <p class="sub" style="font-size:var(--fs-hint);margin:6px 0 0;">الخطوط غير «الافتراضي» و«IBM Plex Sans Arabic» تعتمد على الخطوط المثبتة في جهاز من يطبع؛ إن لم توجد يُطبع بالخط الافتراضي.</p>
+      <div class="actions-row" data-bar-actions>
+        <button type="button" class="btn btn-primary btn-md" data-on-click="saveDocStyle">حفظ التنسيق</button>
+        <button type="button" class="btn btn-ghost btn-md" data-on-click="resetDocStyle">استرجاع الافتراضي</button>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <h2 style="margin:0 0 8px;">معاينة حيّة${sample ? ` — <span style="font-weight:600;color:var(--muted);">على طلب ${escH(sample.number||'')}</span>` : ''}</h2>
+      <style id="dsLiveCss"></style>
+      ${sample ? `<div id="dsPreview" style="overflow:auto;"><div style="zoom:.62;">
+        <div class="doc-page with-letterhead" style="background-image:url('${escH(String(lh||'').replace(/['\\]/g,''))}')">${renderLetterPages(sample)[0]}</div>
+      </div></div>` : '<div id="dsPreview" class="sub">لا يوجد طلب في هذه الشركة لعرض المعاينة عليه.</div>'}
+    </div>`;
+}
+async function saveDocStyle(){
+  const co = state.companies.find(c=>c.id===state.currentCompanyId); if(!co) return;
+  const st = docStyleForm(), over = {};
+  DOC_STYLE_ELEMENTS.forEach(e=>{
+    const s = st[e.k], d = {};
+    if(e.bg && s.bg.toLowerCase()!==e.bg.toLowerCase()) d.bg = s.bg;
+    if(s.color.toLowerCase()!==e.color.toLowerCase()) d.color = s.color;
+    if(s.size!==e.size) d.size = s.size;
+    if(s.font) d.font = s.font;
+    if(s.bold!==e.bold) d.bold = s.bold;
+    if(Object.keys(d).length) over[e.k] = d;
+  });
+  const r = await db.from('companies').update({doc_style: over}).eq('id', co.id);
+  if(!(await dbCheck(r, 'حفظ تنسيق الورقة'))) return;
+  co.docStyle = over;
+  showToast(Object.keys(over).length ? 'حُفظ تنسيق الورقة' : 'حُفظ — الورقة على التنسيق الافتراضي', 'success');
+}
+async function resetDocStyle(){
+  const co = state.companies.find(c=>c.id===state.currentCompanyId); if(!co) return;
+  if(!confirm('استرجاع التنسيق الافتراضي لورقة طلبات «' + (co.nameAr||'') + '»؟')) return;
+  const r = await db.from('companies').update({doc_style: {}}).eq('id', co.id);
+  if(!(await dbCheck(r, 'استرجاع التنسيق الافتراضي'))) return;
+  co.docStyle = {};
+  showToast('رجعت الورقة إلى التنسيق الافتراضي', 'success');
+  render();
 }
 
 function renderBrandingPanel(){
